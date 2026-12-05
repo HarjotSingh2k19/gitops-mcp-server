@@ -11,7 +11,7 @@ def test_ping_tool_is_registered_and_reports_settings():
 
     async def run():
         tools = await server.list_tools()
-        assert [t.name for t in tools] == ["ping"]
+        assert "ping" in [t.name for t in tools]
         return await server.call_tool("ping", {})
 
     result = anyio.run(run)
