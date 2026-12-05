@@ -8,7 +8,7 @@ from gitops_mcp import __version__
 from gitops_mcp.config import Config
 from gitops_mcp.k8s.backend import KubernetesBackend
 from gitops_mcp.policy import Policy
-from gitops_mcp.tools import pods
+from gitops_mcp.tools import deployments, pods
 from gitops_mcp.tools.context import ToolContext
 
 SERVER_NAME = "gitops-mcp-server"
@@ -57,6 +57,7 @@ def create_server(config: Config | None = None, kube: KubernetesBackend | None =
         }
 
     pods.register(server, ctx)
+    deployments.register(server, ctx)
 
     return server
 

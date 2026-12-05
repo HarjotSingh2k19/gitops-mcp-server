@@ -42,3 +42,22 @@ Add to `claude_desktop_config.json`:
   }
 }
 ```
+
+## Tools
+
+| Tool | Type | Purpose |
+|---|---|---|
+| `ping` | read | Check the server is up and show its safety settings |
+| `list_pods` | read | Pod status, readiness, restarts and an `unhealthy` list |
+| `get_pod_logs` | read | Recent logs, optionally from the previous crashed container |
+| `describe_deployment` | read | Replicas, images, conditions, events and findings |
+
+All tools check the namespace allowlist before touching the cluster.
+
+## Local cluster for development
+
+```bash
+make -C dev up demo   # kind cluster plus healthy, crashing and bad-image workloads
+GITOPS_MCP_ALLOWED_NAMESPACES=demo uv run gitops-mcp-server
+make -C dev down      # remove the cluster
+```
