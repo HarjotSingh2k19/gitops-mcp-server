@@ -6,6 +6,7 @@ readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
 dependencies = [
+    "kubernetes>=37.0.3",
     "mcp>=2,<3",
 ]
 
