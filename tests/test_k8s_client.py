@@ -1,0 +1,184 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from kubernetes import client
+from kubernetes.client.exceptions import ApiException
+
+from gitops_mcp.k8s.backend import BackendError, NotFoundError
+from gitops_mcp.k8s.client import (
+    KubeClient,
+    _events_for,
+    pod_status,
+    to_deployment_details,
+    to_pod_summary,
+)
+
+NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+
+
+def make_pod(name="p", waiting=None, terminated=None, ready=True, restarts=0, phase="Running"):
+    state = client.V1ContainerState(
+        waiting=client.V1ContainerStateWaiting(reason=waiting) if waiting else None,
+        terminated=terminated,
+    )
+    return client.V1Pod(
+        metadata=client.V1ObjectMeta(
+            name=name, namespace="demo", creation_timestamp=NOW - timedelta(seconds=90)
+        ),
+        spec=client.V1PodSpec(containers=[client.V1Container(name="c")], node_name="n1"),
+        status=client.V1PodStatus(
+            phase=phase,
+            container_statuses=[
+                client.V1ContainerStatus(
+                    name="c",
+                    image="img",
+                    image_id="",
+                    ready=ready,
+                    restart_count=restarts,
+                    state=state,
+                )
+            ],
+        ),
+    )
+
+
+def test_pod_status_prefers_waiting_reason():
+    assert pod_status(make_pod(waiting="CrashLoopBackOff", ready=False)) == "CrashLoopBackOff"
+
+
+def test_pod_status_reports_failed_termination_reason():
+    term = client.V1ContainerStateTerminated(exit_code=137, reason="OOMKilled")
+    assert pod_status(make_pod(terminated=term, ready=False)) == "OOMKilled"
+
+
+def test_pod_status_falls_back_to_phase():
+    assert pod_status(make_pod()) == "Running"
+
+
+def test_pod_status_terminating():
+    pod = make_pod()
+    pod.metadata.deletion_timestamp = NOW
+    assert pod_status(pod) == "Terminating"
+
+
+def test_to_pod_summary():
+    summary = to_pod_summary(make_pod(waiting="ErrImagePull", ready=False, restarts=3), now=NOW)
+    assert summary.status == "ErrImagePull"
+    assert summary.ready == "0/1"
+    assert summary.restarts == 3
+    assert summary.node == "n1"
+    assert summary.age_seconds == 90
+
+
+def make_deployment():
+    return client.V1Deployment(
+        metadata=client.V1ObjectMeta(name="web", namespace="demo"),
+        spec=client.V1DeploymentSpec(
+            replicas=3,
+            selector=client.V1LabelSelector(match_labels={"app": "web"}),
+            strategy=client.V1DeploymentStrategy(type="RollingUpdate"),
+            template=client.V1PodTemplateSpec(
+                spec=client.V1PodSpec(containers=[client.V1Container(name="web", image="nginx:1")])
+            ),
+        ),
+        status=client.V1DeploymentStatus(
+            ready_replicas=1,
+            updated_replicas=3,
+            conditions=[
+                client.V1DeploymentCondition(
+                    type="Available", status="False", reason="MinimumReplicasUnavailable"
+                )
+            ],
+        ),
+    )
+
+
+def test_to_deployment_details():
+    details = to_deployment_details(make_deployment())
+    assert details.desired_replicas == 3
+    assert details.ready_replicas == 1
+    assert details.available_replicas == 0
+    assert details.strategy == "RollingUpdate"
+    assert details.containers[0].image == "nginx:1"
+    assert details.conditions[0].reason == "MinimumReplicasUnavailable"
+
+
+def make_event(obj_name, kind="Pod", minutes=0, etype="Warning", reason="Failed"):
+    return client.CoreV1Event(
+        metadata=client.V1ObjectMeta(name=f"e-{obj_name}-{minutes}", namespace="demo"),
+        involved_object=client.V1ObjectReference(kind=kind, name=obj_name),
+        type=etype,
+        reason=reason,
+        message=" boom ",
+        count=2,
+        last_timestamp=NOW + timedelta(minutes=minutes),
+    )
+
+
+def test_events_filtered_by_name_prefix_and_sorted_newest_first():
+    events = [
+        make_event("web-abc-1", minutes=1),
+        make_event("web", kind="Deployment", minutes=5),
+        make_event("webserver-xyz", minutes=9),  # different deployment, must be excluded
+        make_event("other-1", minutes=9),
+    ]
+    result = _events_for("web", events)
+    assert [e.object for e in result] == ["Deployment/web", "Pod/web-abc-1"]
+    assert result[0].message == "boom"
+    assert result[0].count == 2
+
+
+class FakeCore:
+    def __init__(self, error=None):
+        self.error = error
+
+    def list_namespaced_pod(self, namespace):
+        if self.error:
+            raise self.error
+        return client.V1PodList(items=[make_pod("a"), make_pod("b")])
+
+    def read_namespaced_pod_log(self, pod, namespace, **kwargs):
+        if self.error:
+            raise self.error
+        self.last_kwargs = kwargs
+        return "line1\nline2"
+
+    def list_namespaced_event(self, namespace):
+        return client.CoreV1EventList(items=[make_event("web-1", minutes=1)])
+
+
+class FakeApps:
+    def read_namespaced_deployment(self, name, namespace):
+        return make_deployment()
+
+
+def test_kube_client_lists_pods():
+    kube = KubeClient(core=FakeCore(), apps=FakeApps())
+    assert [p.name for p in kube.list_pods("demo")] == ["a", "b"]
+
+
+def test_kube_client_passes_log_options():
+    core = FakeCore()
+    kube = KubeClient(core=core, apps=FakeApps())
+    out = kube.get_pod_logs("demo", "a", container="c", tail_lines=5, previous=True)
+    assert out == "line1\nline2"
+    assert core.last_kwargs == {"tail_lines": 5, "previous": True, "container": "c"}
+
+
+def test_kube_client_get_deployment_includes_events():
+    kube = KubeClient(core=FakeCore(), apps=FakeApps())
+    details = kube.get_deployment("demo", "web")
+    assert details.recent_events[0].object == "Pod/web-1"
+
+
+def test_not_found_maps_to_not_found_error():
+    kube = KubeClient(core=FakeCore(error=ApiException(status=404)), apps=FakeApps())
+    with pytest.raises(NotFoundError):
+        kube.list_pods("nope")
+
+
+def test_other_api_errors_map_to_backend_error():
+    forbidden = ApiException(status=403, reason="Forbidden")
+    kube = KubeClient(core=FakeCore(error=forbidden), apps=FakeApps())
+    with pytest.raises(BackendError, match="403"):
+        kube.list_pods("demo")
