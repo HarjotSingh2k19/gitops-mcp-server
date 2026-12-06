@@ -48,6 +48,14 @@ class Policy:
         namespace = labels.get("namespace")
         return namespace is None or namespace in self._config.allowed_namespaces
 
+    def application_visible(self, destination_namespace: str | None) -> bool:
+        """Whether an Argo CD application may be shown.
+
+        Applications are judged by the namespace they deploy to. An application
+        with no single destination namespace is hidden (fail closed).
+        """
+        return destination_namespace in self._config.allowed_namespaces
+
     @staticmethod
     def validate_promql(query: str, max_length: int = 1000) -> str:
         """Basic sanity check on a PromQL expression."""

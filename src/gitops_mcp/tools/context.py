@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from gitops_mcp.argocd.backend import ArgoCDBackend
 from gitops_mcp.config import Config
 from gitops_mcp.k8s.backend import KubernetesBackend
 from gitops_mcp.policy import Policy
@@ -18,3 +19,4 @@ class ToolContext:
     # Called on first use, so the server starts even when no cluster is reachable.
     kube: Callable[[], KubernetesBackend]
     prom: Callable[[], PrometheusBackend]
+    argocd: Callable[[], ArgoCDBackend]
