@@ -72,6 +72,15 @@ All tools check the namespace allowlist before touching the cluster.
 - **Audited.** Every call is logged, and applied changes also produce a `write_action` event with the previous and new counts. If the audit log is not writable, writes are refused.
 - **GitOps aware.** If Argo CD manages the deployment, the response warns that self-heal will revert a manual change (verified live: Argo CD restored the original count within seconds).
 
+## Resources
+
+Read-only context an AI client can load. Both are audited as `resource_read`.
+
+| URI | Purpose |
+|---|---|
+| `gitops://policy` | The limits this server enforces: allowed namespaces, whether writes are on, caps. No secrets |
+| `gitops://health/{namespace}` | Pod counts by status, unhealthy pods and Argo CD apps that need attention. Overall status is `healthy`, `degraded`, `healthy_pods_only` (Argo CD unavailable) or `unknown` |
+
 ## Local cluster for development
 
 ```bash
