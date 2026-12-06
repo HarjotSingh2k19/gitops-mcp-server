@@ -20,11 +20,3 @@ class KubernetesBackend(Protocol):
     ) -> str: ...
 
     def get_deployment(self, namespace: str, name: str) -> DeploymentDetails: ...
-
-
-class NotFoundError(LookupError):
-    """The requested Kubernetes object does not exist."""
-
-
-class BackendError(RuntimeError):
-    """The Kubernetes API call failed for a reason other than not-found."""

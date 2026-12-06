@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from gitops_mcp.k8s.backend import NotFoundError
+from gitops_mcp.errors import NotFoundError
 from gitops_mcp.k8s.models import DeploymentDetails, PodSummary
 
 

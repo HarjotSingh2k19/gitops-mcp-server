@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from kubernetes import client, config
 from kubernetes.client.exceptions import ApiException
 
-from gitops_mcp.k8s.backend import BackendError, NotFoundError
+from gitops_mcp.errors import BackendError, NotFoundError
 from gitops_mcp.k8s.models import (
     ContainerInfo,
     DeploymentCondition,
