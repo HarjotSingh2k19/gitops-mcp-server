@@ -30,6 +30,11 @@ All settings are environment variables with a `GITOPS_MCP_` prefix.
 | `HTTP_TIMEOUT_SECONDS` | `10` | Timeout for calls to Prometheus and Argo CD |
 | `ARGOCD_URL` | `http://localhost:8081` | Argo CD API base URL |
 | `ARGOCD_TOKEN` | none | Argo CD API token. Use a read-only account, never admin |
+| `TRANSPORT` | `stdio` | `stdio` for a local client, `http` to serve over the network (in a cluster) |
+| `HTTP_HOST` | `127.0.0.1` | HTTP listen address (use `0.0.0.0` in a container) |
+| `HTTP_PORT` | `8080` | HTTP listen port |
+| `AUTH_TOKEN` | none | Bearer token clients must send. **Required** for `http`, at least 16 characters |
+| `ALLOWED_HOSTS` | loopback names | Accepted `Host` headers, e.g. `gitops-mcp.mcp.svc:*`. **Required** when listening on a non-loopback address |
 | `AUDIT_LOG` | `stderr` | Where audit events go: `stderr` or a file path (created with mode 0600) |
 
 ## Claude Desktop
@@ -47,6 +52,34 @@ Add to `claude_desktop_config.json`:
   }
 }
 ```
+
+## Running over HTTP
+
+For use inside a cluster, or from a client that connects to a URL:
+
+```bash
+export GITOPS_MCP_TRANSPORT=http
+export GITOPS_MCP_AUTH_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+uv run gitops-mcp-server        # http://127.0.0.1:8080/mcp
+curl localhost:8080/healthz     # ok (the only unauthenticated path)
+```
+
+A client sends `Authorization: Bearer <token>` with every request. Example for clients that
+support remote servers with custom headers (check your client's documentation for the exact format):
+
+```json
+{ "mcpServers": { "gitops": { "url": "http://localhost:8080/mcp",
+                              "headers": { "Authorization": "Bearer <token>" } } } }
+```
+
+Security notes:
+- The token is compared in constant time. Failed attempts are written to the audit log as
+  `auth_failure` (reason only, never the credential).
+- `Host` and `Origin` headers are checked against an allowlist (DNS rebinding protection), so
+  a listen address other than loopback needs `ALLOWED_HOSTS`. Browsers' cross-origin requests are refused.
+- The server speaks plain HTTP. Terminate TLS in front of it (Ingress or a service mesh) for anything
+  beyond the local machine or cluster network.
+- Stopping with SIGTERM shuts down gracefully (the process exits with status 143).
 
 ## Tools
 
