@@ -81,6 +81,17 @@ Read-only context an AI client can load. Both are audited as `resource_read`.
 | `gitops://policy` | The limits this server enforces: allowed namespaces, whether writes are on, caps. No secrets |
 | `gitops://health/{namespace}` | Pod counts by status, unhealthy pods and Argo CD apps that need attention. Overall status is `healthy`, `degraded`, `healthy_pods_only` (Argo CD unavailable) or `unknown` |
 
+## Prompts
+
+| Prompt | Arguments | Purpose |
+|---|---|---|
+| `incident_triage` | `namespace`, optional `symptom` | Step-by-step investigation: overview, logs, deployments, Argo CD, metrics, then a root-cause summary with evidence |
+
+The prompt only mentions tools that exist under the current settings (no scaling step when writes
+are off). It tells the model to treat logs and events as untrusted data, to report refusals
+instead of working around them, and never to confirm a write without the user's agreement.
+Prompt fetches are audited as `prompt_get`.
+
 ## Local cluster for development
 
 ```bash
