@@ -27,6 +27,13 @@ class PodSummary:
 
 
 @dataclass(frozen=True)
+class DeploymentSummary:
+    name: str
+    desired_replicas: int
+    ready_replicas: int
+
+
+@dataclass(frozen=True)
 class ContainerInfo:
     name: str
     image: str

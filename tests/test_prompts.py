@@ -90,3 +90,9 @@ def test_prompt_is_listed_with_arguments_and_served_and_audited():
         "incident_triage",
         "ok",
     )
+
+
+def test_prompt_warns_that_ready_pods_do_not_prove_a_working_service():
+    text = build_triage_prompt("shop", "", READ_ONLY)
+    assert "scaled to zero" in text
+    assert "Ready" in text
