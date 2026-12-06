@@ -1,0 +1,30 @@
+# A workload that is quiet for 12 minutes and then burns CPU, to exercise get_anomaly_flags.
+# Apply it, wait about 15 minutes, then ask for anomalies in the demo namespace.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spiky
+  namespace: demo
+  labels: { app: spiky }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: spiky }
+  template:
+    metadata:
+      labels: { app: spiky }
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              echo "quiet phase (12 minutes)"
+              sleep 720
+              echo "burning CPU"
+              while true; do :; done
+          resources:
+            requests: { cpu: 50m, memory: 16Mi }
+            limits: { cpu: 500m, memory: 32Mi }
