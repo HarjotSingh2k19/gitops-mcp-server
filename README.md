@@ -88,7 +88,7 @@ Read-only context an AI client can load. Both are audited as `resource_read`.
 | URI | Purpose |
 |---|---|
 | `gitops://policy` | The limits this server enforces: allowed namespaces, whether writes are on, caps. No secrets |
-| `gitops://health/{namespace}` | Pod counts by status, unhealthy pods and Argo CD apps that need attention. Overall status is `healthy`, `degraded`, `healthy_pods_only` (Argo CD unavailable) or `unknown` |
+| `gitops://health/{namespace}` | Pod counts by status, unhealthy pods, deployments short of replicas or scaled to zero, and Argo CD apps that need attention. Overall status is `degraded`, `attention` (nothing failing but something scaled to zero), `healthy`, `healthy_pods_only` (Argo CD unavailable) or `unknown` |
 
 ## Prompts
 
