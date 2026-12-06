@@ -6,6 +6,7 @@ from mcp.server.mcpserver import MCPServer
 
 from gitops_mcp import __version__
 from gitops_mcp.argocd.backend import ArgoCDBackend
+from gitops_mcp.audit import AuditLog
 from gitops_mcp.config import Config
 from gitops_mcp.k8s.backend import KubernetesBackend
 from gitops_mcp.policy import Policy
@@ -40,10 +41,11 @@ def create_server(
     kube: KubernetesBackend | None = None,
     prom: PrometheusBackend | None = None,
     argocd: ArgoCDBackend | None = None,
+    audit: AuditLog | None = None,
 ) -> MCPServer:
     """Build the MCP server and register its tools.
 
-    `kube`, `prom` and `argocd` let tests inject fake backends. By default the real
+    `kube`, `prom`, `argocd` and `audit` let tests inject fakes. By default the real
     clients are created on first use, so the server starts without a reachable
     cluster or Prometheus.
     """
@@ -75,6 +77,7 @@ def create_server(
         kube=get_kube,
         prom=get_prom,
         argocd=get_argocd,
+        audit=audit or AuditLog.to_destination(config.audit_log),
     )
 
     server = MCPServer(
@@ -87,7 +90,8 @@ def create_server(
     )
 
     @server.tool()
-    def ping() -> dict[str, object]:
+    @ctx.guard
+    async def ping() -> dict[str, object]:
         """Check that the server is running and show its safety settings."""
         return {
             "status": "ok",

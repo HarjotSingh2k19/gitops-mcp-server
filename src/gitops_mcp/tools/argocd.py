@@ -10,7 +10,6 @@ from mcp.server.mcpserver import MCPServer
 from gitops_mcp.argocd.models import ApplicationInfo
 from gitops_mcp.errors import NotFoundError
 from gitops_mcp.tools.context import ToolContext
-from gitops_mcp.tools.errors import surface_errors
 
 
 def needs_attention(app: ApplicationInfo) -> bool:
@@ -45,7 +44,7 @@ def diagnose_application(app: ApplicationInfo) -> list[str]:
 
 def register(server: MCPServer, ctx: ToolContext) -> None:
     @server.tool()
-    @surface_errors
+    @ctx.guard
     async def list_applications() -> dict[str, Any]:
         """List Argo CD applications with sync and health status.
 
@@ -73,7 +72,7 @@ def register(server: MCPServer, ctx: ToolContext) -> None:
         }
 
     @server.tool()
-    @surface_errors
+    @ctx.guard
     async def get_application_status(name: str) -> dict[str, Any]:
         """Get the detailed status of one Argo CD application.
 

@@ -10,7 +10,6 @@ from mcp.server.mcpserver import MCPServer
 from gitops_mcp.k8s.models import PodSummary
 from gitops_mcp.redact import redact_text
 from gitops_mcp.tools.context import ToolContext
-from gitops_mcp.tools.errors import surface_errors
 
 # Hard cap on returned log text so one call cannot flood the AI's context.
 MAX_LOG_CHARS = 20_000
@@ -36,7 +35,7 @@ def truncate_tail(text: str, limit: int = MAX_LOG_CHARS) -> tuple[str, bool]:
 
 def register(server: MCPServer, ctx: ToolContext) -> None:
     @server.tool()
-    @surface_errors
+    @ctx.guard
     async def list_pods(namespace: str = "default") -> dict[str, Any]:
         """List pods in a namespace with status, readiness and restart counts.
 
@@ -53,7 +52,7 @@ def register(server: MCPServer, ctx: ToolContext) -> None:
         }
 
     @server.tool()
-    @surface_errors
+    @ctx.guard
     async def get_pod_logs(
         namespace: str,
         pod: str,

@@ -10,7 +10,6 @@ from mcp.server.mcpserver import MCPServer
 
 from gitops_mcp.prom.models import Sample
 from gitops_mcp.tools.context import ToolContext
-from gitops_mcp.tools.errors import surface_errors
 
 # Upper bound on series returned by one call, to protect the AI's context window.
 MAX_SERIES = 50
@@ -24,7 +23,7 @@ def sample_to_dict(sample: Sample) -> dict[str, Any]:
 
 def register(server: MCPServer, ctx: ToolContext) -> None:
     @server.tool()
-    @surface_errors
+    @ctx.guard
     async def query_promql(query: str) -> dict[str, Any]:
         """Run an instant PromQL query and return the matching series.
 

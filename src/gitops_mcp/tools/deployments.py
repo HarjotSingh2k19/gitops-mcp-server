@@ -9,7 +9,6 @@ from mcp.server.mcpserver import MCPServer
 
 from gitops_mcp.k8s.models import DeploymentDetails
 from gitops_mcp.tools.context import ToolContext
-from gitops_mcp.tools.errors import surface_errors
 
 
 def diagnose(details: DeploymentDetails) -> list[str]:
@@ -43,7 +42,7 @@ def diagnose(details: DeploymentDetails) -> list[str]:
 
 def register(server: MCPServer, ctx: ToolContext) -> None:
     @server.tool()
-    @surface_errors
+    @ctx.guard
     async def describe_deployment(namespace: str, name: str) -> dict[str, Any]:
         """Describe a deployment: replica counts, images, conditions and recent events.
 
