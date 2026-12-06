@@ -37,6 +37,26 @@ class Policy:
             raise PolicyError(f"invalid {what}: {value!r}")
         return value
 
+    def metric_visible(self, labels: dict[str, str]) -> bool:
+        """Whether a metric series may be shown.
+
+        PromQL can read any namespace, and queries cannot be parsed reliably, so
+        results are filtered instead: a series that carries a `namespace` label
+        outside the allowlist is hidden. Series with no namespace label (for
+        example node metrics) are shown.
+        """
+        namespace = labels.get("namespace")
+        return namespace is None or namespace in self._config.allowed_namespaces
+
+    @staticmethod
+    def validate_promql(query: str, max_length: int = 1000) -> str:
+        """Basic sanity check on a PromQL expression."""
+        if not isinstance(query, str) or not query.strip():
+            raise PolicyError("query must not be empty")
+        if len(query) > max_length:
+            raise PolicyError(f"query is too long ({len(query)} > {max_length} characters)")
+        return query.strip()
+
     def clamp_log_lines(self, requested: int) -> int:
         """Keep the log request between 1 and the configured maximum."""
         return max(1, min(requested, self._config.max_log_lines))
