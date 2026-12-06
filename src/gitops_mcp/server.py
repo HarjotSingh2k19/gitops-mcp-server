@@ -11,7 +11,7 @@ from gitops_mcp.config import Config
 from gitops_mcp.k8s.backend import KubernetesBackend
 from gitops_mcp.policy import Policy
 from gitops_mcp.prom.backend import PrometheusBackend
-from gitops_mcp.tools import anomalies, deployments, pods, prometheus
+from gitops_mcp.tools import anomalies, deployments, pods, prometheus, scale
 from gitops_mcp.tools import argocd as argocd_tools
 from gitops_mcp.tools.context import ToolContext
 
@@ -106,6 +106,10 @@ def create_server(
     prometheus.register(server, ctx)
     anomalies.register(server, ctx)
     argocd_tools.register(server, ctx)
+    # Write tools exist only when explicitly enabled, so by default the AI cannot
+    # even see them.
+    if config.writes_enabled:
+        scale.register(server, ctx)
 
     return server
 

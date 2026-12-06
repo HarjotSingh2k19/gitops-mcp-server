@@ -23,7 +23,7 @@ All settings are environment variables with a `GITOPS_MCP_` prefix.
 | Variable | Default | Meaning |
 |---|---|---|
 | `ALLOWED_NAMESPACES` | `default` | Comma-separated namespaces the tools may touch |
-| `WRITES_ENABLED` | `false` | Allow write tools such as scaling |
+| `WRITES_ENABLED` | `false` | Register write tools such as `scale_deployment` |
 | `MAX_REPLICAS` | `5` | Upper bound for scale requests |
 | `MAX_LOG_LINES` | `200` | Cap on log lines returned |
 | `PROMETHEUS_URL` | `http://localhost:9090` | Prometheus HTTP API base URL |
@@ -59,9 +59,18 @@ Add to `claude_desktop_config.json`:
 | `query_promql` | read | Instant PromQL query; hides series from non-allowed namespaces |
 | `list_applications` | read | Argo CD apps with sync/health; only apps deploying to allowed namespaces |
 | `get_application_status` | read | Source, last sync result, conditions, unhealthy resources and findings |
+| `scale_deployment` | **write** | Change replicas. Preview by default, `confirm=true` to apply. Only exists when `WRITES_ENABLED=true` |
 | `get_anomaly_flags` | read | Pods whose CPU/memory deviates more than 3 sigma from their baseline, plus recent restarts |
 
 All tools check the namespace allowlist before touching the cluster.
+
+### Write safety: `scale_deployment`
+
+- **Off by default.** The tool is not even listed unless `GITOPS_MCP_WRITES_ENABLED=true`.
+- **Preview first.** Without `confirm=true` it only reports what would change.
+- **Limits.** Namespace must be allowlisted, replicas must be 1 to `MAX_REPLICAS` (zero is refused: that is an outage).
+- **Audited.** Every call is logged, and applied changes also produce a `write_action` event with the previous and new counts. If the audit log is not writable, writes are refused.
+- **GitOps aware.** If Argo CD manages the deployment, the response warns that self-heal will revert a manual change (verified live: Argo CD restored the original count within seconds).
 
 ## Local cluster for development
 
