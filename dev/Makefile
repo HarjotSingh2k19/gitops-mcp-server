@@ -1,6 +1,6 @@
 CLUSTER := gitops-mcp-dev
 
-.PHONY: up down demo status prometheus prometheus-forward argocd argocd-app argocd-forward
+.PHONY: up down demo status prometheus prometheus-forward argocd argocd-app argocd-forward mcp-gitops
 
 up:           ## create the kind cluster
 	kind create cluster --config kind-config.yaml
@@ -32,6 +32,9 @@ argocd-app:   ## deploy the guestbook demo application through Argo CD
 
 argocd-forward:  ## expose Argo CD on http://localhost:8081
 	kubectl -n argocd port-forward svc/argocd-server 8081:80
+
+mcp-gitops:  ## deploy gitops-mcp-server through Argo CD (needs the image loaded and the mcp-secrets Secret)
+	kubectl apply -f argocd-mcp-app.yaml
 
 status:       ## show demo pods
 	kubectl get pods -n demo
