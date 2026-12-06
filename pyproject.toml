@@ -36,3 +36,7 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# Prompt text is prose for a model, not code; do not hard-wrap it.
+"src/gitops_mcp/prompts.py" = ["E501"]

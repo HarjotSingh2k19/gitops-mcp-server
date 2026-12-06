@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import MCPServer
 
-from gitops_mcp import __version__, resources
+from gitops_mcp import __version__, prompts, resources
 from gitops_mcp.argocd.backend import ArgoCDBackend
 from gitops_mcp.audit import AuditLog
 from gitops_mcp.config import Config
@@ -107,6 +107,7 @@ def create_server(
     anomalies.register(server, ctx)
     argocd_tools.register(server, ctx)
     resources.register(server, ctx)
+    prompts.register(server, ctx)
     # Write tools exist only when explicitly enabled, so by default the AI cannot
     # even see them.
     if config.writes_enabled:

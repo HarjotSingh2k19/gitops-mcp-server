@@ -34,6 +34,14 @@ class ToolContext:
         """Decorator applied to every tool: audit log plus readable errors."""
         return guard(self.audit)(func)
 
+    def guard_prompt(self, func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
+        """Audit prompt fetches as `prompt_get`.
+
+        The SDK hides the message of any exception raised in a prompt, so prompts
+        report refusals as text instead of raising.
+        """
+        return guard(self.audit, event="prompt_get", error_cls=ValueError)(func)
+
     def guard_resource(self, func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
         """Same protection for MCP resources (audited as `resource_read`)."""
         return guard(self.audit, event="resource_read", error_cls=ResourceError)(func)
