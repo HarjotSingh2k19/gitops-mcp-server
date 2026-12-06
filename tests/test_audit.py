@@ -81,3 +81,34 @@ def test_stderr_destination_writes_to_stderr(capsys):
     captured = capsys.readouterr()
     assert captured.out == ""
     assert json.loads(captured.err)["tool"] == "ping"
+
+
+def test_write_action_event_records_what_changed():
+    log, lines = make_log()
+    log.record_action(
+        "scale_deployment",
+        {"namespace": "demo", "name": "web", "previous_replicas": 2, "new_replicas": 4},
+    )
+    assert json.loads(lines[0]) == {
+        "ts": "2026-01-02T03:04:05.678+00:00",
+        "event": "write_action",
+        "session": "s1",
+        "tool": "scale_deployment",
+        "details": {"namespace": "demo", "name": "web", "previous_replicas": 2, "new_replicas": 4},
+    }
+
+
+def test_write_action_details_are_redacted():
+    log, lines = make_log()
+    log.record_action("x", {"note": "token=abc123", "api_key": "k"})
+    assert "abc123" not in lines[0]
+    assert json.loads(lines[0])["details"]["api_key"] == "[REDACTED]"
+
+
+def test_write_action_failure_marks_log_unhealthy():
+    def broken(line):
+        raise OSError("disk full")
+
+    log = AuditLog(sink=broken)
+    log.record_action("x", {})
+    assert not log.healthy
