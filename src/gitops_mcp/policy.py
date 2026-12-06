@@ -37,6 +37,34 @@ class Policy:
             raise PolicyError(f"invalid {what}: {value!r}")
         return value
 
+    def require_write_allowed(self, namespace: str, audit_healthy: bool) -> str:
+        """The single gate every write action must pass. Returns the namespace.
+
+        Refuses unless writes are switched on, the namespace is allowlisted and
+        the audit log is working (an action that cannot be recorded must not run).
+        """
+        if not self._config.writes_enabled:
+            raise PolicyError(
+                "write actions are disabled on this server. "
+                "Set GITOPS_MCP_WRITES_ENABLED=true to allow them."
+            )
+        ns = self.require_namespace(namespace)
+        if not audit_healthy:
+            raise PolicyError("the audit log is not writable, so write actions are refused")
+        return ns
+
+    def validate_replicas(self, replicas: int) -> int:
+        """Replica count for a scale request: from 1 up to the configured maximum.
+
+        Zero is refused on purpose: scaling to zero is an outage, not a scale.
+        """
+        if isinstance(replicas, bool) or not isinstance(replicas, int):
+            raise PolicyError(f"replicas must be a whole number, got {replicas!r}")
+        maximum = self._config.max_replicas
+        if not 1 <= replicas <= maximum:
+            raise PolicyError(f"replicas must be between 1 and {maximum}, got {replicas}")
+        return replicas
+
     def metric_visible(self, labels: dict[str, str]) -> bool:
         """Whether a metric series may be shown.
 
