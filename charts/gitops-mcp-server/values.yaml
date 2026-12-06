@@ -2,6 +2,9 @@ image:
   repository: gitops-mcp-server
   # Defaults to the chart appVersion.
   tag: ""
+  # Pin the image by content, for example sha256:<64 hex characters>. Overrides tag.
+  # Recommended in production: a tag can be moved, a digest cannot.
+  digest: ""
   pullPolicy: IfNotPresent
 
 # One replica on purpose: MCP sessions are held in memory.
@@ -60,6 +63,7 @@ resources:
     cpu: 50m
     memory: 128Mi
   limits:
+    cpu: 500m
     memory: 256Mi
 
 podSecurityContext:
