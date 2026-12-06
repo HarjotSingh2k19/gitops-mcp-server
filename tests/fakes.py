@@ -34,6 +34,12 @@ class FakeKube:
         self.calls.append(("get_pod_logs", namespace, pod, container, tail_lines, previous))
         return self.logs
 
+    def scale_deployment(self, namespace, name, replicas):
+        self.calls.append(("scale_deployment", namespace, name, replicas))
+        if self.deployment is None:
+            raise NotFoundError(f"deployment {name!r} not found")
+        self.scaled_to = replicas
+
     def get_deployment(self, namespace, name):
         self.calls.append(("get_deployment", namespace, name))
         if self.deployment is None:

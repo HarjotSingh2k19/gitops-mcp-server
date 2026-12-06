@@ -58,6 +58,9 @@ class DeploymentDetails:
     updated_replicas: int
     available_replicas: int
     strategy: str | None
+    # True when Argo CD tracks this deployment. A manual change may be reverted
+    # by Argo CD self-heal, so the source of truth is Git.
+    argocd_managed: bool = False
     containers: list[ContainerInfo] = field(default_factory=list)
     conditions: list[DeploymentCondition] = field(default_factory=list)
     recent_events: list[EventInfo] = field(default_factory=list)

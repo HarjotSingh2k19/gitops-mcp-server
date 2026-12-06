@@ -22,6 +22,15 @@ from gitops_mcp.k8s.models import (
 )
 
 MAX_EVENTS = 10
+# Argo CD marks the objects it manages with one of these (depends on tracking method).
+ARGOCD_TRACKING_ANNOTATION = "argocd.argoproj.io/tracking-id"
+ARGOCD_INSTANCE_LABEL = "app.kubernetes.io/instance"
+
+
+def is_argocd_managed(dep: client.V1Deployment) -> bool:
+    annotations = dep.metadata.annotations or {}
+    labels = dep.metadata.labels or {}
+    return ARGOCD_TRACKING_ANNOTATION in annotations or ARGOCD_INSTANCE_LABEL in labels
 
 
 def load_kube_config() -> None:
@@ -96,6 +105,7 @@ def to_deployment_details(
         updated_replicas=status.updated_replicas or 0,
         available_replicas=status.available_replicas or 0,
         strategy=spec.strategy.type if spec.strategy else None,
+        argocd_managed=is_argocd_managed(dep),
         containers=containers,
         conditions=conditions,
         recent_events=events or [],
@@ -152,6 +162,15 @@ class KubeClient:
             raise _wrap(exc, f"deployment {name!r}") from exc
         events = _events_for(name, raw_events.items)
         return to_deployment_details(dep, events)
+
+    def scale_deployment(self, namespace: str, name: str, replicas: int) -> None:
+        """Set the replica count through the scale subresource (needs deployments/scale)."""
+        try:
+            self._apps.patch_namespaced_deployment_scale(
+                name, namespace, {"spec": {"replicas": replicas}}
+            )
+        except ApiException as exc:
+            raise _wrap(exc, f"scaling deployment {name!r}") from exc
 
 
 def _events_for(deployment: str, events: list[client.CoreV1Event]) -> list[EventInfo]:
