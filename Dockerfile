@@ -37,6 +37,10 @@ ENV PATH="/app/.venv/bin:$PATH" \
 USER 10001:10001
 EXPOSE 8080
 
+# Used by plain `docker run`. Kubernetes uses the probes in the Helm chart instead.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/healthz' % os.environ.get('GITOPS_MCP_HTTP_PORT', '8080'), timeout=3)"]
+
 # Required at run time: GITOPS_MCP_AUTH_TOKEN and GITOPS_MCP_ALLOWED_HOSTS
 # (the server refuses to start without them).
 ENTRYPOINT ["gitops-mcp-server"]
