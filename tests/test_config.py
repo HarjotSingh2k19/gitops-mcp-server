@@ -76,3 +76,11 @@ def test_argocd_settings_and_token_is_hidden_from_repr():
     assert "s3cret-token" not in repr(config)
     assert Config.from_env({}).argocd_token is None
     assert Config.from_env({"GITOPS_MCP_ARGOCD_TOKEN": "  "}).argocd_token is None
+
+
+def test_audit_log_destination():
+    assert Config.from_env({}).audit_log == "stderr"
+    assert Config.from_env({"GITOPS_MCP_AUDIT_LOG": " /var/log/mcp.jsonl "}).audit_log == (
+        "/var/log/mcp.jsonl"
+    )
+    assert Config.from_env({"GITOPS_MCP_AUDIT_LOG": ""}).audit_log == "stderr"

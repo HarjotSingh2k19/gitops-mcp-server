@@ -1,0 +1,99 @@
+"""Audit log: one JSON line per tool call.
+
+Each line records who/what/when/outcome so that anything an AI did through this
+server can be reviewed afterwards. Arguments and error text are passed through
+redaction first, and results are recorded only by size, never by content.
+
+Writing the log must never break a tool call, so failures are swallowed. The
+`healthy` flag turns False after a failed write, which lets write tools refuse
+to run when their actions could not be recorded.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import threading
+import uuid
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import Any
+
+from gitops_mcp.redact import redact_text, redact_value
+
+OK = "ok"
+DENIED = "denied"  # blocked by policy or guardrails
+NOT_FOUND = "not_found"
+ERROR = "error"  # a backend (cluster, Prometheus, Argo CD) failed
+CRASH = "crash"  # unexpected exception inside the server
+
+Sink = Callable[[str], None]
+
+
+class AuditLog:
+    def __init__(
+        self,
+        sink: Sink,
+        session_id: str | None = None,
+        clock: Callable[[], datetime] | None = None,
+        close: Callable[[], None] | None = None,
+    ) -> None:
+        self._sink = sink
+        self._close = close
+        self._clock = clock or (lambda: datetime.now(UTC))
+        self._lock = threading.Lock()
+        self.session_id = session_id or uuid.uuid4().hex[:12]
+        self.healthy = True
+
+    @classmethod
+    def to_destination(cls, destination: str) -> AuditLog:
+        """`stderr` or a file path. Files are opened append-only with mode 0600."""
+        if destination == "stderr":
+            return cls(sink=_write_stderr)
+        fd = os.open(destination, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        handle = os.fdopen(fd, "a", encoding="utf-8")
+
+        def sink(line: str) -> None:
+            handle.write(line + "\n")
+            handle.flush()
+
+        return cls(sink=sink, close=handle.close)
+
+    def record(
+        self,
+        tool: str,
+        arguments: dict[str, Any],
+        outcome: str,
+        duration_ms: float,
+        error: str | None = None,
+        result_chars: int | None = None,
+    ) -> None:
+        event: dict[str, Any] = {
+            "ts": self._clock().isoformat(timespec="milliseconds"),
+            "event": "tool_call",
+            "session": self.session_id,
+            "tool": tool,
+            "arguments": redact_value(arguments),
+            "outcome": outcome,
+            "duration_ms": round(duration_ms, 1),
+        }
+        if error:
+            event["error"] = redact_text(error)[:500]
+        if result_chars is not None:
+            event["result_chars"] = result_chars
+        line = json.dumps(event, ensure_ascii=False, default=str)
+        with self._lock:
+            try:
+                self._sink(line)
+            except Exception:  # an audit failure must not break the tool call
+                self.healthy = False
+
+    def close(self) -> None:
+        if self._close:
+            self._close()
+
+
+def _write_stderr(line: str) -> None:
+    sys.stderr.write(line + "\n")
+    sys.stderr.flush()

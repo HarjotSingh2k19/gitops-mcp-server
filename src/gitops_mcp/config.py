@@ -60,6 +60,9 @@ class Config:
     # repr() so it cannot leak into logs or error messages by accident.
     argocd_url: str = "http://localhost:8081"
     argocd_token: str | None = field(default=None, repr=False)
+    # Where audit events go: "stderr" (default) or a file path. Never stdout,
+    # which carries the MCP protocol when running over stdio.
+    audit_log: str = "stderr"
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Config:
@@ -77,6 +80,7 @@ class Config:
         timeout = get("HTTP_TIMEOUT_SECONDS")
         argocd_url = get("ARGOCD_URL")
         argocd_token = get("ARGOCD_TOKEN")
+        audit_log = get("AUDIT_LOG")
 
         return cls(
             allowed_namespaces=(
@@ -105,4 +109,5 @@ class Config:
             ),
             argocd_url=(argocd_url or defaults.argocd_url).rstrip("/"),
             argocd_token=(argocd_token or "").strip() or None,
+            audit_log=(audit_log or "").strip() or defaults.audit_log,
         )
