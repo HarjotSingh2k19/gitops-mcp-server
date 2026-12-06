@@ -116,11 +116,13 @@ async def stuck_rollout(m: Mcp):
 
 
 async def db_outage(m: Mcp):
+    # Expects TravelMemory with the readiness fix (backend readiness checks the database).
+    # Without it the backend stays Ready and the namespace only reaches "attention".
     h = await m.health()
     mongo = await m.deployment("mongo")
     backend = await m.deployment("backend")
     return [
-        (h["status"] == "attention", f"namespace summary is not 'healthy' (got {h['status']})"),
+        (h["status"] == "degraded", f"namespace summary is degraded (got {h['status']})"),
         (
             h["deployments"]["scaled_to_zero"] == ["mongo"],
             "the database is named as scaled to zero",
@@ -129,9 +131,10 @@ async def db_outage(m: Mcp):
             any("zero" in f for f in mongo["findings"]),
             "describe_deployment mongo says zero replicas",
         ),
+        (backend["ready_replicas"] == 0, "backend pods are taken out of service (0 ready)"),
         (
-            backend["ready_replicas"] == 2,
-            "backend pods still look Ready (their health check does not touch the database)",
+            {"name": "backend", "ready": 0, "desired": 2} in h["deployments"]["not_ready"],
+            "the summary names the backend as short of ready replicas",
         ),
     ]
 
