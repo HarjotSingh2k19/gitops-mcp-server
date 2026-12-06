@@ -68,10 +68,12 @@ class AuditLog:
         duration_ms: float,
         error: str | None = None,
         result_chars: int | None = None,
+        event: str = "tool_call",
     ) -> None:
-        event: dict[str, Any] = {
+        """Record one call. `event` is tool_call, resource_read or prompt_get."""
+        record: dict[str, Any] = {
             "ts": self._clock().isoformat(timespec="milliseconds"),
-            "event": "tool_call",
+            "event": event,
             "session": self.session_id,
             "tool": tool,
             "arguments": redact_value(arguments),
@@ -79,10 +81,10 @@ class AuditLog:
             "duration_ms": round(duration_ms, 1),
         }
         if error:
-            event["error"] = redact_text(error)[:500]
+            record["error"] = redact_text(error)[:500]
         if result_chars is not None:
-            event["result_chars"] = result_chars
-        self._emit(json.dumps(event, ensure_ascii=False, default=str))
+            record["result_chars"] = result_chars
+        self._emit(json.dumps(record, ensure_ascii=False, default=str))
 
     def record_action(self, tool: str, details: dict[str, Any]) -> None:
         """Record a change that was actually made, separately from the tool-call line.

@@ -23,12 +23,16 @@ R = TypeVar("R")
 EXPECTED_ERRORS = (PolicyError, NotFoundError, BackendError)
 
 
-def surface_errors(func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
+def surface_errors(
+    func: Callable[P, Awaitable[R]], error_cls: type[Exception] = ToolError
+) -> Callable[P, Awaitable[R]]:
+    """Re-raise expected failures as `error_cls` (ToolError, or ResourceError for resources)."""
+
     @functools.wraps(func)
     async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
         try:
             return await func(*args, **kwargs)
         except EXPECTED_ERRORS as exc:
-            raise ToolError(str(exc)) from exc
+            raise error_cls(str(exc)) from exc
 
     return wrapper

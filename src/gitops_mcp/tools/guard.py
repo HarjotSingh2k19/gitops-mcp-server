@@ -29,7 +29,7 @@ P = ParamSpec("P")
 R = TypeVar("R")
 
 
-def _outcome_for(exc: ToolError) -> str:
+def _outcome_for(exc: Exception) -> str:
     cause = exc.__cause__
     if isinstance(cause, PolicyError):
         return outcomes.DENIED
@@ -45,10 +45,20 @@ def _result_size(result: Any) -> int | None:
         return None
 
 
-def guard(audit: AuditLog) -> Callable[[Callable[P, Awaitable[R]]], Callable[P, Awaitable[R]]]:
+def guard(
+    audit: AuditLog,
+    event: str = "tool_call",
+    error_cls: type[Exception] = ToolError,
+) -> Callable[[Callable[P, Awaitable[R]]], Callable[P, Awaitable[R]]]:
+    """Build the decorator.
+
+    `event` is the audit event name ("tool_call", "resource_read", "prompt_get") and
+    `error_cls` is the exception type the MCP SDK shows to the client.
+    """
+
     def decorator(func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
         signature = inspect.signature(func)
-        handled = surface_errors(func)
+        handled = surface_errors(func, error_cls)
 
         @functools.wraps(func)
         async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
@@ -62,9 +72,14 @@ def guard(audit: AuditLog) -> Callable[[Callable[P, Awaitable[R]]], Callable[P, 
 
             try:
                 result = await handled(*args, **kwargs)
-            except ToolError as exc:
+            except error_cls as exc:
                 audit.record(
-                    func.__name__, arguments, _outcome_for(exc), elapsed_ms(), error=str(exc)
+                    func.__name__,
+                    arguments,
+                    _outcome_for(exc),
+                    elapsed_ms(),
+                    error=str(exc),
+                    event=event,
                 )
                 raise
             except Exception as exc:
@@ -74,6 +89,7 @@ def guard(audit: AuditLog) -> Callable[[Callable[P, Awaitable[R]]], Callable[P, 
                     outcomes.CRASH,
                     elapsed_ms(),
                     error=f"{type(exc).__name__}: {exc}",
+                    event=event,
                 )
                 raise
             audit.record(
@@ -82,6 +98,7 @@ def guard(audit: AuditLog) -> Callable[[Callable[P, Awaitable[R]]], Callable[P, 
                 outcomes.OK,
                 elapsed_ms(),
                 result_chars=_result_size(result),
+                event=event,
             )
             return result
 

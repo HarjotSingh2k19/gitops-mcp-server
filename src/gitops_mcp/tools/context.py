@@ -6,6 +6,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import ParamSpec, TypeVar
 
+from mcp.server.mcpserver.exceptions import ResourceError
+
 from gitops_mcp.argocd.backend import ArgoCDBackend
 from gitops_mcp.audit import AuditLog
 from gitops_mcp.config import Config
@@ -31,3 +33,7 @@ class ToolContext:
     def guard(self, func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
         """Decorator applied to every tool: audit log plus readable errors."""
         return guard(self.audit)(func)
+
+    def guard_resource(self, func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
+        """Same protection for MCP resources (audited as `resource_read`)."""
+        return guard(self.audit, event="resource_read", error_cls=ResourceError)(func)
