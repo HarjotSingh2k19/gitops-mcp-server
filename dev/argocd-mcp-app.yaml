@@ -1,5 +1,10 @@
 # The same Application for the local kind cluster: uses the locally loaded image and the
 # demo namespaces. Apply with `make -C dev mcp-gitops` after loading the image.
+#
+# Argo CD pulls the chart from Git, but this Application object itself is applied with
+# kubectl, so after editing this file run `make -C dev mcp-gitops` again. In a real setup
+# (see docs/TRAVELMEMORY_INTEGRATION.md) the file lives in the repository Argo CD watches
+# ("app of apps"), and a merged change is enough.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
