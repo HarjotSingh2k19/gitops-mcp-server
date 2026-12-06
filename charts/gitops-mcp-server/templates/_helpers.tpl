@@ -66,6 +66,9 @@ the Host header, so each name is listed bare and with a wildcard port.
 {{- fail "config.allowedNamespaces contains an empty entry" -}}
 {{- end -}}
 {{- end -}}
+{{- if and .Values.image.digest (not (regexMatch "^sha256:[a-f0-9]{64}$" .Values.image.digest)) -}}
+{{- fail "image.digest must look like sha256:<64 lowercase hex characters>" -}}
+{{- end -}}
 {{- if and .Values.config.writesEnabled (not .Values.rbac.allowScale) -}}
 {{- fail "config.writesEnabled=true needs rbac.allowScale=true, otherwise every scale call would be denied by Kubernetes" -}}
 {{- end -}}
