@@ -95,3 +95,15 @@ def test_get_pod_logs_reports_no_redaction_for_clean_logs():
         create_server(CONFIG, kube), "get_pod_logs", {"namespace": "demo", "pod": "web-1"}
     ).structured_content
     assert data["secrets_redacted"] is False
+
+
+def test_get_pod_logs_handles_one_enormous_line_quickly():
+    import time
+
+    kube = FakeKube(logs="x" * 2_000_000 + " password=hunter2")
+    started = time.perf_counter()
+    data = call(
+        create_server(CONFIG, kube), "get_pod_logs", {"namespace": "demo", "pod": "web-1"}
+    ).structured_content
+    assert time.perf_counter() - started < 3.0
+    assert "hunter2" not in data["logs"]

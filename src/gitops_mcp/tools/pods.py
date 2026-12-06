@@ -14,6 +14,9 @@ from gitops_mcp.tools.errors import surface_errors
 
 # Hard cap on returned log text so one call cannot flood the AI's context.
 MAX_LOG_CHARS = 20_000
+# Only the newest part of a log is scanned for secrets, so a single enormous
+# line cannot make the server spend long in redaction.
+MAX_LOG_SCAN_CHARS = 100_000
 _HEALTHY_STATUSES = {"Running", "Succeeded", "Completed"}
 
 
@@ -71,6 +74,7 @@ def register(server: MCPServer, ctx: ToolContext) -> None:
         text = await anyio.to_thread.run_sync(
             lambda: ctx.kube().get_pod_logs(ns, pod, container, lines, previous)
         )
+        text = text[-MAX_LOG_SCAN_CHARS:]
         text_before_redaction = text
         # Services sometimes print credentials. Hide them before the AI sees the logs.
         clean = redact_text(text)

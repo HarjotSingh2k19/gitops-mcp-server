@@ -3,6 +3,9 @@
 Used in two places: the audit log (so it never stores credentials) and tool
 output such as pod logs (so the AI is not handed credentials a service printed).
 
+Every pattern uses bounded repetition, so cost grows linearly with input size
+(pod logs can contain very long lines).
+
 This is pattern based. It catches common shapes (bearer tokens, JWTs, cloud
 keys, `password=...` pairs, private keys, passwords inside URLs) but cannot
 recognise an arbitrary secret. Treat it as a safety net, not a guarantee.
@@ -25,7 +28,10 @@ SENSITIVE_KEY = re.compile(_KEY_WORDS, re.IGNORECASE)
 _PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (
         re.compile(
-            r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.DOTALL
+            r"-----BEGIN [A-Z ]{0,20}PRIVATE KEY-----"
+            r".{0,8000}?"
+            r"-----END [A-Z ]{0,20}PRIVATE KEY-----",
+            re.DOTALL,
         ),
         "[REDACTED:private-key]",
     ),
@@ -38,13 +44,13 @@ _PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"), "[REDACTED:github-token]"),
     # scheme://user:password@host
     (
-        re.compile(r"(?P<head>\b[a-z][a-z0-9+.-]*://[^\s/:@]+:)[^\s/@]+(?=@)"),
+        re.compile(r"(?P<head>\b[a-z][a-z0-9+.-]{0,19}://[^\s/:@]{1,100}:)[^\s/@]{1,200}(?=@)"),
         r"\g<head>" + REDACTED,
     ),
     # password=abc, "token": "abc", api_key: abc
     (
         re.compile(
-            rf"""(?P<key>["']?(?:[\w.-]*(?:{_KEY_WORDS})[\w.-]*)["']?\s*[:=]\s*)"""
+            rf"""(?P<key>["']?(?:[\w.-]{{0,40}}(?:{_KEY_WORDS})[\w.-]{{0,40}})["']?\s*[:=]\s*)"""
             r"""(?:"[^"]*"|'[^']*'|[^\s,;&"']+)""",
             re.IGNORECASE,
         ),
