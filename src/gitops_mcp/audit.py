@@ -82,7 +82,25 @@ class AuditLog:
             event["error"] = redact_text(error)[:500]
         if result_chars is not None:
             event["result_chars"] = result_chars
-        line = json.dumps(event, ensure_ascii=False, default=str)
+        self._emit(json.dumps(event, ensure_ascii=False, default=str))
+
+    def record_action(self, tool: str, details: dict[str, Any]) -> None:
+        """Record a change that was actually made, separately from the tool-call line.
+
+        The tool-call event says a write tool ran. This event says what it changed
+        (for example previous and new replica counts), so a reviewer can find every
+        real change with `event == "write_action"`.
+        """
+        event = {
+            "ts": self._clock().isoformat(timespec="milliseconds"),
+            "event": "write_action",
+            "session": self.session_id,
+            "tool": tool,
+            "details": redact_value(details),
+        }
+        self._emit(json.dumps(event, ensure_ascii=False, default=str))
+
+    def _emit(self, line: str) -> None:
         with self._lock:
             try:
                 self._sink(line)
