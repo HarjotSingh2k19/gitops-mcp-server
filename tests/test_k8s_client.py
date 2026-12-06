@@ -123,8 +123,9 @@ def test_events_filtered_by_name_prefix_and_sorted_newest_first():
         make_event("webserver-xyz", minutes=9),  # different deployment, must be excluded
         make_event("other-1", minutes=9),
     ]
-    result = _events_for("web", events)
+    result = _events_for("web", events, now=NOW + timedelta(minutes=10))
     assert [e.object for e in result] == ["Deployment/web", "Pod/web-abc-1"]
+    assert [e.age_seconds for e in result] == [300, 540]
     assert result[0].message == "boom"
     assert result[0].count == 2
 

@@ -191,7 +191,9 @@ class KubeClient:
             raise _wrap(exc, f"scaling deployment {name!r}") from exc
 
 
-def _events_for(deployment: str, events: list[client.CoreV1Event]) -> list[EventInfo]:
+def _events_for(
+    deployment: str, events: list[client.CoreV1Event], now: datetime | None = None
+) -> list[EventInfo]:
     """Events about the deployment, its ReplicaSets or its pods (all share the name prefix)."""
     prefix = deployment + "-"
     matching = [
@@ -201,10 +203,11 @@ def _events_for(deployment: str, events: list[client.CoreV1Event]) -> list[Event
         and e.involved_object.name
         and (e.involved_object.name == deployment or e.involved_object.name.startswith(prefix))
     ]
-    matching.sort(
-        key=lambda e: e.last_timestamp or e.event_time or e.metadata.creation_timestamp,
-        reverse=True,
-    )
+
+    def last_seen(e: client.CoreV1Event) -> datetime | None:
+        return e.last_timestamp or e.event_time or e.metadata.creation_timestamp
+
+    matching.sort(key=lambda e: last_seen(e) or datetime.min.replace(tzinfo=UTC), reverse=True)
     return [
         EventInfo(
             type=e.type or "Normal",
@@ -212,6 +215,7 @@ def _events_for(deployment: str, events: list[client.CoreV1Event]) -> list[Event
             message=(e.message or "").strip(),
             object=f"{e.involved_object.kind}/{e.involved_object.name}",
             count=e.count or 1,
+            age_seconds=_age_seconds(last_seen(e), now),
         )
         for e in matching[:MAX_EVENTS]
     ]

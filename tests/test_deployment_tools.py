@@ -61,6 +61,21 @@ def test_unready_and_stuck_rollout_are_reported():
     assert "newest: Failed" in text
 
 
+def test_old_warnings_are_not_findings_for_a_recovered_deployment():
+    old = EventInfo("Warning", "Failed", "pull error", "Pod/web-gone", 3, age_seconds=64 * 60)
+    assert diagnose(details(recent_events=[old])) == []
+
+
+def test_recent_warnings_are_still_findings():
+    fresh = EventInfo("Warning", "BackOff", "x", "Pod/web-1", 1, age_seconds=120)
+    assert "last 15 minutes; newest: BackOff" in " ".join(diagnose(details(recent_events=[fresh])))
+
+
+def test_warning_with_unknown_age_is_kept_to_be_safe():
+    unknown = EventInfo("Warning", "Failed", "x", "Pod/web-1", 1, age_seconds=None)
+    assert diagnose(details(recent_events=[unknown]))
+
+
 def test_describe_deployment_returns_details_and_findings():
     kube = FakeKube(deployment=details(ready_replicas=0))
     data = call(
