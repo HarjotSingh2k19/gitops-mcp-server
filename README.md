@@ -30,6 +30,7 @@ All settings are environment variables with a `GITOPS_MCP_` prefix.
 | `HTTP_TIMEOUT_SECONDS` | `10` | Timeout for calls to Prometheus and Argo CD |
 | `ARGOCD_URL` | `http://localhost:8081` | Argo CD API base URL |
 | `ARGOCD_TOKEN` | none | Argo CD API token. Use a read-only account, never admin |
+| `AUDIT_LOG` | `stderr` | Where audit events go: `stderr` or a file path (created with mode 0600) |
 
 ## Claude Desktop
 
@@ -73,3 +74,18 @@ eval "$(dev/argocd-token.sh)"       # token for the read-only 'mcp' account
 GITOPS_MCP_ALLOWED_NAMESPACES=demo uv run gitops-mcp-server
 make -C dev down      # remove the cluster
 ```
+
+## Audit log
+
+Every tool call writes one JSON line: timestamp, session, tool, arguments, outcome
+(`ok`, `denied`, `not_found`, `error`, `crash`), duration and result size.
+
+```json
+{"ts":"2026-01-02T03:04:05.678+00:00","event":"tool_call","session":"a1b2c3d4e5f6","tool":"list_pods","arguments":{"namespace":"kube-system"},"outcome":"denied","duration_ms":0.4,"error":"namespace 'kube-system' is not allowed. Allowed: demo"}
+```
+
+- Arguments and errors are passed through secret redaction. Results are recorded by size only.
+- Pod log output is also redacted before the AI sees it. Redaction is pattern based, so it
+  catches common shapes (bearer tokens, JWTs, cloud keys, `password=...`) but is not a guarantee.
+- Auditing is applied by one decorator around every tool, so a tool cannot skip it.
+- Events go to stderr by default because stdout carries the MCP protocol.
