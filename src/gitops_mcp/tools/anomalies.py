@@ -9,6 +9,7 @@ from typing import Any
 import anyio
 from mcp.server.mcpserver import MCPServer
 
+from gitops_mcp.errors import BackendError
 from gitops_mcp.policy import PolicyError
 from gitops_mcp.prom.anomaly import detect
 from gitops_mcp.tools.context import ToolContext
@@ -91,6 +92,19 @@ def register(server: MCPServer, ctx: ToolContext) -> None:
                 )
         anomalies.sort(key=lambda a: abs(a["z_score"]), reverse=True)
 
+        # A pod that was just replaced looks anomalous (its usage drops to zero as it
+        # stops). Only report pods that still exist. If the pod list cannot be read,
+        # keep everything and say so rather than hide a possible problem.
+        gone = 0
+        try:
+            live = {p.name for p in await anyio.to_thread.run_sync(ctx.kube().list_pods, ns)}
+        except BackendError:
+            live = None
+        if live is not None:
+            kept = [a for a in anomalies if a["pod"] in live]
+            gone = len(anomalies) - len(kept)
+            anomalies = kept
+
         restart_samples = await anyio.to_thread.run_sync(prom.query, queries["restarts_recent"])
         restarting = sorted(
             {
@@ -101,6 +115,12 @@ def register(server: MCPServer, ctx: ToolContext) -> None:
         )
 
         notes: list[str] = []
+        if live is None:
+            notes.append(
+                "Could not list current pods, so pods that no longer exist may be included."
+            )
+        if gone:
+            notes.append(f"{gone} anomaly(ies) on pods that no longer exist were left out.")
         if skipped:
             notes.append(
                 f"{skipped} series skipped: not enough history for a {baseline_minutes}-minute "
