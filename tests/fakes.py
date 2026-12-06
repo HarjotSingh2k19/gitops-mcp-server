@@ -60,3 +60,20 @@ class FakeProm:
             if key in promql:
                 return value
         return self.series
+
+
+class FakeArgoCD:
+    def __init__(self, apps=None):
+        self.apps = apps or []
+        self.calls: list[tuple] = []
+
+    def list_applications(self):
+        self.calls.append(("list_applications",))
+        return self.apps
+
+    def get_application(self, name):
+        self.calls.append(("get_application", name))
+        for app in self.apps:
+            if app.name == name:
+                return app
+        raise NotFoundError(f"application {name!r} not found")

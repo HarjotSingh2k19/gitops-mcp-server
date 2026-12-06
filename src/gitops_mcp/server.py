@@ -5,11 +5,13 @@ from __future__ import annotations
 from mcp.server.mcpserver import MCPServer
 
 from gitops_mcp import __version__
+from gitops_mcp.argocd.backend import ArgoCDBackend
 from gitops_mcp.config import Config
 from gitops_mcp.k8s.backend import KubernetesBackend
 from gitops_mcp.policy import Policy
 from gitops_mcp.prom.backend import PrometheusBackend
 from gitops_mcp.tools import anomalies, deployments, pods, prometheus
+from gitops_mcp.tools import argocd as argocd_tools
 from gitops_mcp.tools.context import ToolContext
 
 SERVER_NAME = "gitops-mcp-server"
@@ -27,14 +29,21 @@ def _default_prom(config: Config) -> PrometheusBackend:
     return PrometheusClient(config.prometheus_url, config.http_timeout_seconds)
 
 
+def _default_argocd(config: Config) -> ArgoCDBackend:
+    from gitops_mcp.argocd.client import ArgoCDClient
+
+    return ArgoCDClient(config.argocd_url, config.argocd_token, config.http_timeout_seconds)
+
+
 def create_server(
     config: Config | None = None,
     kube: KubernetesBackend | None = None,
     prom: PrometheusBackend | None = None,
+    argocd: ArgoCDBackend | None = None,
 ) -> MCPServer:
     """Build the MCP server and register its tools.
 
-    `kube` and `prom` let tests inject fake backends. By default the real
+    `kube`, `prom` and `argocd` let tests inject fake backends. By default the real
     clients are created on first use, so the server starts without a reachable
     cluster or Prometheus.
     """
@@ -53,7 +62,20 @@ def create_server(
             prom_cache.append(_default_prom(config))
         return prom_cache[0]
 
-    ctx = ToolContext(config=config, policy=Policy(config), kube=get_kube, prom=get_prom)
+    argocd_cache: list[ArgoCDBackend] = [argocd] if argocd else []
+
+    def get_argocd() -> ArgoCDBackend:
+        if not argocd_cache:
+            argocd_cache.append(_default_argocd(config))
+        return argocd_cache[0]
+
+    ctx = ToolContext(
+        config=config,
+        policy=Policy(config),
+        kube=get_kube,
+        prom=get_prom,
+        argocd=get_argocd,
+    )
 
     server = MCPServer(
         SERVER_NAME,
@@ -79,6 +101,7 @@ def create_server(
     deployments.register(server, ctx)
     prometheus.register(server, ctx)
     anomalies.register(server, ctx)
+    argocd_tools.register(server, ctx)
 
     return server
 
