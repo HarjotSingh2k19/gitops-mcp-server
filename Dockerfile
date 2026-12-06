@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- build stage: resolve and install dependencies into a virtualenv ----
-FROM python:3.12-slim AS build
+FROM python:3.15-slim AS build
 COPY --from=ghcr.io/astral-sh/uv:0.11.11 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -16,7 +16,7 @@ COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
 # ---- runtime stage: only the virtualenv, no uv, no compilers, no source tree ----
-FROM python:3.12-slim
+FROM python:3.15-slim
 # Apply OS security fixes published since the base image was built, then drop the
 # package index so it does not stay in the image.
 RUN apt-get update \
