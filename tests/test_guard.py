@@ -120,3 +120,32 @@ def test_tool_schemas_are_unchanged_by_the_guard():
     schema = tools["get_pod_logs"].input_schema
     assert set(schema["properties"]) == {"namespace", "pod", "container", "tail_lines", "previous"}
     assert schema["required"] == ["namespace", "pod"]
+
+
+def test_resource_reads_are_audited_as_resource_read_with_readable_errors():
+    from mcp.server.mcpserver import MCPServer
+    from mcp.server.mcpserver.exceptions import ResourceError
+
+    from gitops_mcp.policy import PolicyError
+    from gitops_mcp.tools.guard import guard
+
+    lines: list[str] = []
+    audit = AuditLog(sink=lines.append, session_id="t")
+    server = MCPServer("t")
+
+    @server.resource("demo://{name}")
+    @guard(audit, event="resource_read", error_cls=ResourceError)
+    async def demo(name: str) -> str:
+        if name == "bad":
+            raise PolicyError("namespace 'bad' is not allowed")
+        return "fine"
+
+    async def run():
+        assert list(await server.read_resource("demo://ok"))[0].content == "fine"
+        with pytest.raises(ResourceError, match="not allowed"):
+            list(await server.read_resource("demo://bad"))
+
+    anyio.run(run)
+    first, second = events(lines)
+    assert (first["event"], first["outcome"], first["tool"]) == ("resource_read", "ok", "demo")
+    assert (second["event"], second["outcome"]) == ("resource_read", "denied")
