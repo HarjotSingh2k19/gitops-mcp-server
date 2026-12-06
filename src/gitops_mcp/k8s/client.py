@@ -6,6 +6,7 @@ plain client model objects, without a cluster.
 
 from __future__ import annotations
 
+import json
 import os
 from datetime import UTC, datetime
 
@@ -112,10 +113,27 @@ def to_deployment_details(
     )
 
 
+def _api_message(exc: ApiException) -> str | None:
+    """The human-readable message Kubernetes put in the error body, if there is one.
+
+    It is what makes errors actionable: "a container name must be specified ...
+    choose one of: [a b]" or 'User "x" cannot list resource "pods" ...'.
+    """
+    try:
+        message = json.loads(exc.body or "")["message"]
+    except (ValueError, TypeError, KeyError):
+        return None
+    if not isinstance(message, str) or not message.strip():
+        return None
+    return message.strip()[:300]
+
+
 def _wrap(exc: ApiException, what: str) -> Exception:
+    detail = _api_message(exc)
     if exc.status == 404:
         return NotFoundError(f"{what} not found")
-    return BackendError(f"Kubernetes API error {exc.status} for {what}: {exc.reason}")
+    suffix = detail or exc.reason
+    return BackendError(f"Kubernetes API error {exc.status} for {what}: {suffix}")
 
 
 class KubeClient:

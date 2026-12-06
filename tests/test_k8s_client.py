@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -222,3 +223,45 @@ def test_argocd_managed_detection():
     labelled = make_deployment()
     labelled.metadata.labels = {"app.kubernetes.io/instance": "guestbook"}
     assert to_deployment_details(labelled).argocd_managed is True
+
+
+def api_error(status, message=None, reason="Bad Request"):
+    body = json.dumps({"kind": "Status", "message": message}) if message else None
+    return _exc(status, reason, body)
+
+
+def _exc(status, reason, body):
+    exc = ApiException(status=status, reason=reason)
+    exc.body = body
+    return exc
+
+
+def test_api_error_message_is_passed_to_the_caller():
+    msg = "a container name must be specified for pod web-1, choose one of: [app sidecar]"
+    kube = KubeClient(core=FakeCore(error=api_error(400, msg)), apps=FakeApps())
+    with pytest.raises(BackendError) as info:
+        kube.get_pod_logs("demo", "web-1")
+    assert "choose one of: [app sidecar]" in str(info.value)
+    assert "Bad Request" not in str(info.value)
+
+
+def test_forbidden_error_names_the_missing_permission():
+    msg = 'pods is forbidden: User "system:serviceaccount:mcp:mcp" cannot list resource "pods"'
+    kube = KubeClient(core=FakeCore(error=api_error(403, msg, "Forbidden")), apps=FakeApps())
+    with pytest.raises(BackendError, match='cannot list resource "pods"'):
+        kube.list_pods("demo")
+
+
+@pytest.mark.parametrize("body", [None, "", "not json", '{"no_message": 1}', '{"message": ""}'])
+def test_falls_back_to_the_reason_when_the_body_has_no_message(body):
+    error = _exc(500, "Internal Server Error", body)
+    kube = KubeClient(core=FakeCore(error=error), apps=FakeApps())
+    with pytest.raises(BackendError, match="Internal Server Error"):
+        kube.list_pods("demo")
+
+
+def test_very_long_api_messages_are_clipped():
+    kube = KubeClient(core=FakeCore(error=api_error(400, "x" * 5000)), apps=FakeApps())
+    with pytest.raises(BackendError) as info:
+        kube.list_pods("demo")
+    assert len(str(info.value)) < 450
