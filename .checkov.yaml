@@ -1,0 +1,12 @@
+# Checkov configuration. Run on the Dockerfile and on the rendered Helm chart (see
+# .github/workflows/security.yml).
+framework:
+  - dockerfile
+  - kubernetes
+quiet: true
+compact: true
+skip-check:
+  # CKV_K8S_38 "Service Account Tokens are only mounted where necessary":
+  # the server calls the Kubernetes API (list pods, read logs, scale), so it needs
+  # its service account token. Its permissions are limited by the namespaced Roles.
+  - CKV_K8S_38
