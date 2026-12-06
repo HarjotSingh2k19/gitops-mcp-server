@@ -1,6 +1,6 @@
 CLUSTER := gitops-mcp-dev
 
-.PHONY: up down demo status prometheus prometheus-forward
+.PHONY: up down demo status prometheus prometheus-forward argocd argocd-app argocd-forward
 
 up:           ## create the kind cluster
 	kind create cluster --config kind-config.yaml
@@ -18,6 +18,20 @@ prometheus:   ## install a small Prometheus into the monitoring namespace
 
 prometheus-forward:  ## expose Prometheus on http://localhost:9090
 	kubectl -n monitoring port-forward svc/prometheus-server 9090:80
+
+ARGOCD_CHART_VERSION := 10.20.4
+
+argocd:       ## install a trimmed Argo CD into the argocd namespace
+	helm repo add argo https://argoproj.github.io/argo-helm
+	helm upgrade --install argocd argo/argo-cd \
+		--version $(ARGOCD_CHART_VERSION) --namespace argocd --create-namespace \
+		-f argocd-values.yaml --wait --timeout 8m
+
+argocd-app:   ## deploy the guestbook demo application through Argo CD
+	kubectl apply -f argocd-demo-app.yaml
+
+argocd-forward:  ## expose Argo CD on http://localhost:8081
+	kubectl -n argocd port-forward svc/argocd-server 8081:80
 
 status:       ## show demo pods
 	kubectl get pods -n demo
