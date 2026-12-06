@@ -63,17 +63,17 @@ spec:
             {{- end }}
             - name: GITOPS_MCP_AUDIT_LOG
               value: "stderr"
-            - name: GITOPS_MCP_AUTH_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.auth.existingSecret }}
-                  key: {{ .Values.auth.tokenKey }}
-            - name: GITOPS_MCP_ARGOCD_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.auth.existingSecret }}
-                  key: {{ .Values.auth.argocdTokenKey }}
-                  optional: true
+            # Secrets are read from mounted files, not environment variables.
+            - name: GITOPS_MCP_AUTH_TOKEN_FILE
+              value: /var/run/secrets/gitops-mcp/auth-token
+            {{- if .Values.config.argocdUrl }}
+            - name: GITOPS_MCP_ARGOCD_TOKEN_FILE
+              value: /var/run/secrets/gitops-mcp/argocd-token
+            {{- end }}
+          volumeMounts:
+            - name: secrets
+              mountPath: /var/run/secrets/gitops-mcp
+              readOnly: true
           livenessProbe:
             httpGet:
               path: /healthz
@@ -87,6 +87,24 @@ spec:
             periodSeconds: 10
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: secrets
+          projected:
+            # Group-readable: the pod's fsGroup lets the non-root user read the files.
+            defaultMode: 0440
+            sources:
+              - secret:
+                  name: {{ .Values.auth.existingSecret }}
+                  items:
+                    - key: {{ .Values.auth.tokenKey }}
+                      path: auth-token
+              {{- if .Values.config.argocdUrl }}
+              - secret:
+                  name: {{ .Values.auth.existingSecret }}
+                  items:
+                    - key: {{ .Values.auth.argocdTokenKey }}
+                      path: argocd-token
+              {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
