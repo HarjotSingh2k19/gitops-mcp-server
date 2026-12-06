@@ -1,5 +1,8 @@
 # gitops-mcp-server
 
+[![CI](https://github.com/HarjotSingh2k19/gitops-mcp-server/actions/workflows/ci.yml/badge.svg)](https://github.com/HarjotSingh2k19/gitops-mcp-server/actions/workflows/ci.yml)
+[![Security](https://github.com/HarjotSingh2k19/gitops-mcp-server/actions/workflows/security.yml/badge.svg)](https://github.com/HarjotSingh2k19/gitops-mcp-server/actions/workflows/security.yml)
+
 A reusable [MCP](https://modelcontextprotocol.io) server that lets an AI client
 inspect and safely operate a Kubernetes GitOps platform (Kubernetes, ArgoCD, Prometheus).
 
@@ -207,3 +210,24 @@ Every tool call writes one JSON line: timestamp, session, tool, arguments, outco
   catches common shapes (bearer tokens, JWTs, cloud keys, `password=...`) but is not a guarantee.
 - Auditing is applied by one decorator around every tool, so a tool cannot skip it.
 - Events go to stderr by default because stdout carries the MCP protocol.
+
+## CI and security
+
+Every pull request runs two workflows, and `main` accepts a merge only when all six checks pass
+(branch protection also applies to administrators; force-push and deletion of `main` are blocked).
+
+| Workflow | Check | What it does |
+|---|---|---|
+| CI | `test (py3.11)`, `test (py3.12)` | `ruff` lint and format, Helm chart lint, the full test suite (including rendered-chart tests) |
+| Security | `secrets (gitleaks)` | scans the whole git history for committed secrets |
+| Security | `iac (checkov)` | scans the Dockerfile and the rendered Helm chart (read-only and write-enabled) |
+| Security | `deps (trivy)` | scans `uv.lock` for known vulnerabilities (HIGH and CRITICAL, with a fix available) |
+| Security | `image (trivy)` | builds the image and scans OS and Python packages |
+
+Supply chain: third-party actions are pinned to commit SHAs and scanner images to digests;
+the workflow token is read-only; Dependabot proposes updates weekly; the Security workflow also
+runs weekly because new CVEs appear without any code change.
+
+Exceptions are explicit and narrow: one Checkov skip with its reason (`.checkov.yaml`) and one
+gitleaks exemption for the fake credential in a redaction test (`.gitleaksignore`, pinned to a
+commit and line).
