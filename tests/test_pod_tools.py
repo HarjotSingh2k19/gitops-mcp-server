@@ -77,3 +77,21 @@ def test_get_pod_logs_rejects_invalid_pod_names(bad_pod):
     with pytest.raises(ToolError, match="invalid pod"):
         call(create_server(CONFIG, kube), "get_pod_logs", {"namespace": "demo", "pod": bad_pod})
     assert kube.calls == []
+
+
+def test_get_pod_logs_redacts_secrets_and_says_so():
+    kube = FakeKube(logs="starting\nDB_PASSWORD=hunter2\nready")
+    data = call(
+        create_server(CONFIG, kube), "get_pod_logs", {"namespace": "demo", "pod": "web-1"}
+    ).structured_content
+    assert "hunter2" not in data["logs"]
+    assert "starting" in data["logs"] and "ready" in data["logs"]
+    assert data["secrets_redacted"] is True
+
+
+def test_get_pod_logs_reports_no_redaction_for_clean_logs():
+    kube = FakeKube(logs="all good")
+    data = call(
+        create_server(CONFIG, kube), "get_pod_logs", {"namespace": "demo", "pod": "web-1"}
+    ).structured_content
+    assert data["secrets_redacted"] is False
