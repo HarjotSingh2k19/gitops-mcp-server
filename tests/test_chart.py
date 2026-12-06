@@ -126,13 +126,60 @@ def test_pod_is_hardened():
     assert container["resources"]["limits"]["memory"]
 
 
-def test_secrets_come_from_a_secret_reference_never_from_values():
-    env = env_of(render())
-    token = env["GITOPS_MCP_AUTH_TOKEN"]["valueFrom"]["secretKeyRef"]
-    assert (token["name"], token["key"]) == ("mcp-secrets", "auth-token")
-    argocd = env["GITOPS_MCP_ARGOCD_TOKEN"]["valueFrom"]["secretKeyRef"]
-    assert argocd["optional"] is True
-    assert "value" not in env["GITOPS_MCP_AUTH_TOKEN"]
+def pod_spec(docs):
+    return of_kind(docs, "Deployment")[0]["spec"]["template"]["spec"]
+
+
+def test_secrets_are_mounted_as_files_not_passed_as_environment_variables():
+    docs = render("config.argocdUrl=http://argocd-server.argocd.svc:80")
+    env = env_of(docs)
+    assert env["GITOPS_MCP_AUTH_TOKEN_FILE"]["value"] == "/var/run/secrets/gitops-mcp/auth-token"
+    assert (
+        env["GITOPS_MCP_ARGOCD_TOKEN_FILE"]["value"] == "/var/run/secrets/gitops-mcp/argocd-token"
+    )
+    # No secret value, and no secretKeyRef, in the environment.
+    assert "GITOPS_MCP_AUTH_TOKEN" not in env
+    assert "GITOPS_MCP_ARGOCD_TOKEN" not in env
+    assert not any("valueFrom" in e for e in env.values())
+
+    container = pod_spec(docs)["containers"][0]
+    mount = next(m for m in container["volumeMounts"] if m["name"] == "secrets")
+    assert mount["readOnly"] is True
+    assert mount["mountPath"] == "/var/run/secrets/gitops-mcp"
+
+
+def test_secret_volume_reads_the_named_secret_and_is_group_readable():
+    docs = render("config.argocdUrl=http://argocd-server.argocd.svc:80")
+    volume = next(v for v in pod_spec(docs)["volumes"] if v["name"] == "secrets")
+    sources = volume["projected"]["sources"]
+    assert [s["secret"]["name"] for s in sources] == ["mcp-secrets", "mcp-secrets"]
+    assert [s["secret"]["items"][0]["path"] for s in sources] == ["auth-token", "argocd-token"]
+    assert volume["projected"]["defaultMode"] == 0o440
+    # The non-root user can read the files because of fsGroup.
+    assert pod_spec(docs)["securityContext"]["fsGroup"] == 10001
+
+
+def test_argocd_token_is_only_mounted_when_argocd_is_configured():
+    docs = render()
+    assert "GITOPS_MCP_ARGOCD_TOKEN_FILE" not in env_of(docs)
+    volume = next(v for v in pod_spec(docs)["volumes"] if v["name"] == "secrets")
+    assert [s["secret"]["items"][0]["path"] for s in volume["projected"]["sources"]] == [
+        "auth-token"
+    ]
+
+
+def test_custom_secret_keys_are_mapped_to_fixed_file_names():
+    docs = render(
+        "auth.tokenKey=my-bearer",
+        "auth.argocdTokenKey=my-argo",
+        "config.argocdUrl=http://argocd-server.argocd.svc:80",
+    )
+    volume = next(v for v in pod_spec(docs)["volumes"] if v["name"] == "secrets")
+    items = [s["secret"]["items"][0] for s in volume["projected"]["sources"]]
+    assert items == [
+        {"key": "my-bearer", "path": "auth-token"},
+        {"key": "my-argo", "path": "argocd-token"},
+    ]
 
 
 def test_writes_are_off_by_default():

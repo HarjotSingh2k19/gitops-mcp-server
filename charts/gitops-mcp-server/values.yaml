@@ -24,12 +24,13 @@ config:
   extraAllowedHosts: []
 
 auth:
-  # REQUIRED. Name of an existing Secret. Create it outside Git (for example with
-  # External Secrets or the Secrets Store CSI driver). Keys below.
+  # REQUIRED. Name of an existing Secret, mounted into the pod as read-only files. Create it
+  # outside Git (External Secrets, or the Secrets Store CSI driver's "sync as Kubernetes
+  # Secret" option). Keys below.
   existingSecret: ""
   # Key holding the bearer token clients must send (>= 16 characters).
   tokenKey: auth-token
-  # Key holding the read-only Argo CD API token. Optional.
+  # Key holding the read-only Argo CD API token. Read only when config.argocdUrl is set.
   argocdTokenKey: argocd-token
 
 serviceAccount:
@@ -70,6 +71,8 @@ podSecurityContext:
   runAsNonRoot: true
   runAsUser: 10001
   runAsGroup: 10001
+  # Lets the non-root user read the mounted secret files (mode 0440).
+  fsGroup: 10001
   seccompProfile:
     type: RuntimeDefault
 

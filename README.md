@@ -35,6 +35,7 @@ All settings are environment variables with a `GITOPS_MCP_` prefix.
 | `HTTP_PORT` | `8080` | HTTP listen port |
 | `AUTH_TOKEN` | none | Bearer token clients must send. **Required** for `http`, at least 16 characters |
 | `ALLOWED_HOSTS` | loopback names | Accepted `Host` headers, e.g. `gitops-mcp.mcp.svc:*`. **Required** when listening on a non-loopback address |
+| `AUTH_TOKEN_FILE`, `ARGOCD_TOKEN_FILE` | none | Read the token from this file instead of the variable (preferred: env vars leak through process listings). Setting both is an error |
 | `AUDIT_LOG` | `stderr` | Where audit events go: `stderr` or a file path (created with mode 0600) |
 
 ## Claude Desktop
@@ -124,8 +125,11 @@ Least privilege, by design:
   allow a namespace, and Kubernetes then denies it with the exact missing permission.
 - **Hardened pod.** Non-root uid 10001, read-only root filesystem, all capabilities dropped,
   no privilege escalation, `RuntimeDefault` seccomp, resource limits.
-- **No secrets in values.** Tokens come from `auth.existingSecret`. Annotate the ServiceAccount
-  (`serviceAccount.annotations`) if you use IRSA.
+- **No secrets in values or the environment.** Tokens come from `auth.existingSecret` and are
+  mounted as read-only files (mode 0440, group-readable through `fsGroup`); the container's
+  environment holds only the file paths. This also fits the Secrets Store CSI driver. Annotate the
+  ServiceAccount (`serviceAccount.annotations`) if you use IRSA.
+- **Pin by content.** `image.digest=sha256:...` overrides the tag in production.
 - **Optional NetworkPolicy** (`networkPolicy.enabled`, `networkPolicy.allowFrom`) to limit who can reach it.
 - One replica: MCP sessions are kept in memory.
 

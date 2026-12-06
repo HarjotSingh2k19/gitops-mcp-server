@@ -222,3 +222,66 @@ def test_invalid_allowed_host_entries_are_rejected(bad):
 
 def test_auth_token_is_hidden_from_repr():
     assert TOKEN not in repr(Config.from_env(http_env()))
+
+
+def write_secret(tmp_path, text, name="secret"):
+    path = tmp_path / name
+    path.write_text(text)
+    return str(path)
+
+
+def test_tokens_can_be_read_from_files_and_are_stripped(tmp_path):
+    config = Config.from_env(
+        {
+            "GITOPS_MCP_TRANSPORT": "http",
+            "GITOPS_MCP_AUTH_TOKEN_FILE": write_secret(tmp_path, TOKEN + "\n", "auth"),
+            "GITOPS_MCP_ARGOCD_TOKEN_FILE": write_secret(tmp_path, "argo-token-value\n\n", "argo"),
+        }
+    )
+    assert config.auth_token == TOKEN
+    assert config.argocd_token == "argo-token-value"
+    assert TOKEN not in repr(config)
+
+
+def test_variable_and_file_together_are_refused(tmp_path):
+    env = {
+        "GITOPS_MCP_AUTH_TOKEN": TOKEN,
+        "GITOPS_MCP_AUTH_TOKEN_FILE": write_secret(tmp_path, TOKEN),
+    }
+    with pytest.raises(ConfigError, match="only one of GITOPS_MCP_AUTH_TOKEN and"):
+        Config.from_env(env)
+
+
+def test_missing_secret_file_is_a_clear_error_that_names_the_path(tmp_path):
+    missing = str(tmp_path / "nope")
+    with pytest.raises(ConfigError, match="cannot read GITOPS_MCP_AUTH_TOKEN_FILE") as info:
+        Config.from_env({"GITOPS_MCP_AUTH_TOKEN_FILE": missing})
+    assert missing in str(info.value)
+
+
+def test_empty_secret_file_is_refused(tmp_path):
+    with pytest.raises(ConfigError, match="is empty"):
+        Config.from_env({"GITOPS_MCP_ARGOCD_TOKEN_FILE": write_secret(tmp_path, " \n")})
+
+
+def test_oversized_secret_file_is_refused(tmp_path):
+    with pytest.raises(ConfigError, match="larger than"):
+        Config.from_env({"GITOPS_MCP_ARGOCD_TOKEN_FILE": write_secret(tmp_path, "x" * 9000)})
+
+
+def test_secret_file_content_is_never_in_error_messages(tmp_path):
+    secret = "short"  # fails the minimum-length rule
+    with pytest.raises(ConfigError) as info:
+        Config.from_env({"GITOPS_MCP_AUTH_TOKEN_FILE": write_secret(tmp_path, secret)})
+    assert "too short" in str(info.value)
+    assert secret not in str(info.value).replace("too short", "")
+
+
+def test_http_mode_accepts_a_token_from_a_file(tmp_path):
+    config = Config.from_env(
+        {
+            "GITOPS_MCP_TRANSPORT": "http",
+            "GITOPS_MCP_AUTH_TOKEN_FILE": write_secret(tmp_path, TOKEN),
+        }
+    )
+    assert config.transport == "http"
