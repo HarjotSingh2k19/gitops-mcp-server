@@ -99,16 +99,21 @@ kubectl -n mcp logs deploy/mcp-gitops-mcp-server | grep -E 'write_action|auth_fa
 Finally ask it to scale `guestbook-ui`. It warns that Argo CD manages the deployment and will revert
 the change, because the source of truth is Git.
 
-## Act 4: metrics (optional, needs about 15 minutes of history)
+## Act 4: metrics (optional, about 16 minutes)
 
 ```bash
 kubectl apply -f dev/demo-spike.yaml     # quiet for 12 minutes, then burns CPU
 ```
 
-About 13 to 14 minutes later ask: *"Is anything in the demo namespace behaving unusually?"*
-`get_anomaly_flags` should flag `spiky` (CPU far above its baseline) and nothing else.
-Use a short recent window so the spike is not yet part of the baseline: a spike that lasts
-longer than the baseline window eventually becomes the new normal.
+Ask **between 14 and 16 minutes after applying** (the burn starts at minute 12):
+*"Is anything in the demo namespace behaving unusually?"* `get_anomaly_flags` flags `spiky`
+(CPU about 0.49 cores against a baseline near 0.02) and nothing else.
+
+Timing matters, and it is a property of the method, not a bug. The detector compares the last few
+minutes with the minutes before them, so it finds *change*. A spike that keeps going becomes part of
+the baseline: here, a few minutes after it starts the same query no longer flags it, because the
+pod's whole history is only about 15 minutes. With a baseline of days, as in a production setup,
+a short burst barely moves the baseline.
 
 ## Reset
 

@@ -83,6 +83,8 @@ flowchart LR
 
 ## Known limits
 
+- The anomaly detector finds change against recent history, not "bad". A sustained anomaly becomes
+  the new baseline after a few minutes, most visibly for short-lived series.
 - Plain HTTP: put TLS in front of it outside a trusted network.
 - One shared bearer token. No per-user identity, no rate limiting.
 - Redaction is pattern based, not a guarantee.

@@ -116,6 +116,7 @@ async def scenario(session: ClientSession, expect_stuck: bool, expect_spike: boo
         ]
         print(f"  anomalies: {found}; notes: {flags['notes']}")
         if expect_spike:
+            print("  (the spike must be 2 to 4 minutes old; a longer one joins the baseline)")
             check(
                 any(
                     name == "spiky" and signal == "cpu_cores" and d == "above"
