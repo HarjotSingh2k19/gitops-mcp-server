@@ -144,3 +144,81 @@ def test_ceiling_values_themselves_are_allowed():
         5000,
         300,
     )
+
+
+TOKEN = "a-long-enough-secret-token"
+
+
+def http_env(**extra):
+    env = {"GITOPS_MCP_TRANSPORT": "http", "GITOPS_MCP_AUTH_TOKEN": TOKEN}
+    env.update(extra)
+    return env
+
+
+def test_transport_defaults_to_stdio_on_loopback():
+    config = Config.from_env({})
+    assert (config.transport, config.http_host, config.http_port) == ("stdio", "127.0.0.1", 8080)
+    assert config.auth_token is None
+    assert config.allowed_hosts == ()
+
+
+def test_http_mode_reads_settings():
+    config = Config.from_env(
+        http_env(
+            GITOPS_MCP_HTTP_HOST="0.0.0.0",
+            GITOPS_MCP_HTTP_PORT="9000",
+            GITOPS_MCP_ALLOWED_HOSTS="gitops-mcp.mcp.svc:*, localhost:*",
+        )
+    )
+    assert config.transport == "http"
+    assert (config.http_host, config.http_port) == ("0.0.0.0", 9000)
+    assert config.auth_token == TOKEN
+    assert config.allowed_hosts == ("gitops-mcp.mcp.svc:*", "localhost:*")
+    assert config.effective_allowed_hosts() == config.allowed_hosts
+
+
+def test_loopback_http_gets_default_host_allowlist():
+    config = Config.from_env(http_env())
+    assert "localhost:*" in config.effective_allowed_hosts()
+    assert "127.0.0.1:*" in config.effective_allowed_hosts()
+
+
+def test_http_mode_requires_a_token():
+    with pytest.raises(ConfigError, match="AUTH_TOKEN is required"):
+        Config.from_env({"GITOPS_MCP_TRANSPORT": "http"})
+
+
+def test_short_token_is_rejected_in_any_mode():
+    with pytest.raises(ConfigError, match="too short"):
+        Config.from_env({"GITOPS_MCP_AUTH_TOKEN": "short"})
+
+
+def test_non_loopback_listen_address_requires_allowed_hosts():
+    with pytest.raises(ConfigError, match="ALLOWED_HOSTS is required"):
+        Config.from_env(http_env(GITOPS_MCP_HTTP_HOST="0.0.0.0"))
+
+
+@pytest.mark.parametrize("bad", ["", "grpc", "HTTP2", "sse"])
+def test_unknown_transport_is_rejected(bad):
+    if bad == "":
+        assert Config.from_env({"GITOPS_MCP_TRANSPORT": bad}).transport == "stdio"
+        return
+    with pytest.raises(ConfigError, match="TRANSPORT must be one of"):
+        Config.from_env({"GITOPS_MCP_TRANSPORT": bad})
+
+
+@pytest.mark.parametrize("port", ["0", "65536", "-1", "http"])
+def test_invalid_port_is_rejected(port):
+    with pytest.raises(ConfigError):
+        Config.from_env(http_env(GITOPS_MCP_HTTP_PORT=port))
+
+
+@pytest.mark.parametrize("bad", ["a b", "host/path", "x;y", "http://host"])
+def test_invalid_allowed_host_entries_are_rejected(bad):
+    env = http_env(GITOPS_MCP_HTTP_HOST="0.0.0.0", GITOPS_MCP_ALLOWED_HOSTS=bad)
+    with pytest.raises(ConfigError, match="invalid entry"):
+        Config.from_env(env)
+
+
+def test_auth_token_is_hidden_from_repr():
+    assert TOKEN not in repr(Config.from_env(http_env()))
