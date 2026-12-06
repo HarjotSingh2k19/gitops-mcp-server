@@ -4,7 +4,7 @@ import pytest
 from kubernetes import client
 from kubernetes.client.exceptions import ApiException
 
-from gitops_mcp.k8s.backend import BackendError, NotFoundError
+from gitops_mcp.errors import BackendError, NotFoundError
 from gitops_mcp.k8s.client import (
     KubeClient,
     _events_for,

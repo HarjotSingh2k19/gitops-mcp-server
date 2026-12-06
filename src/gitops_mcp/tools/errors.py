@@ -14,7 +14,7 @@ from typing import ParamSpec, TypeVar
 
 from mcp.server.mcpserver.exceptions import ToolError
 
-from gitops_mcp.k8s.backend import BackendError, NotFoundError
+from gitops_mcp.errors import BackendError, NotFoundError
 from gitops_mcp.policy import PolicyError
 
 P = ParamSpec("P")
