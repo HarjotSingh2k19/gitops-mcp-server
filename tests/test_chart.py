@@ -207,3 +207,32 @@ def test_a_values_file_with_an_empty_list_is_also_refused(tmp_path):
     )
     assert result.returncode != 0
     assert "at least one namespace" in result.stderr
+
+
+DIGEST = "sha256:" + "a" * 64
+
+
+def test_every_namespaced_resource_names_its_namespace():
+    docs = render("networkPolicy.enabled=true", "networkPolicy.allowFrom[0].podSelector=null")
+    for kind in ("ServiceAccount", "Deployment", "Service", "NetworkPolicy"):
+        assert of_kind(docs, kind)[0]["metadata"]["namespace"] == "tools", kind
+
+
+def test_image_can_be_pinned_by_digest_and_digest_wins_over_tag():
+    spec = of_kind(render(f"image.digest={DIGEST}", "image.tag=ignored"), "Deployment")[0]
+    image = spec["spec"]["template"]["spec"]["containers"][0]["image"]
+    assert image == f"gitops-mcp-server@{DIGEST}"
+
+
+@pytest.mark.parametrize("bad", ["latest", "sha256:abc", "sha256:" + "G" * 64, "md5:" + "a" * 32])
+def test_malformed_digest_is_refused(bad):
+    result = helm_template(*(BASE + [f"image.digest={bad}"]))
+    assert result.returncode != 0
+    assert "image.digest must look like" in result.stderr
+
+
+def test_cpu_and_memory_limits_are_both_set():
+    limits = of_kind(render(), "Deployment")[0]["spec"]["template"]["spec"]["containers"][0][
+        "resources"
+    ]["limits"]
+    assert set(limits) == {"cpu", "memory"}
