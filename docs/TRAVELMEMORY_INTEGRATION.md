@@ -4,8 +4,10 @@ TravelMemory already has what this server needs: Argo CD, Prometheus and a priva
 The server runs **inside** the cluster, so the private API endpoint is not a problem, and it needs
 no AWS permissions of its own.
 
-> Status: the local kind deployment is tested end to end (`docs/DEMO.md`). The steps below for EKS
-> are the intended path and have **not** been run against an AWS account.
+> Status: **tested with the real TravelMemory app on a local kind cluster** (code and Helm chart
+> from the TravelMemory repositories, AWS-only parts substituted): the server diagnosed a bad
+> image, a stuck rollout and a database outage, see [dev/travelmemory/README.md](../dev/travelmemory/README.md).
+> The EKS steps below are the intended path and have **not** been run against an AWS account.
 
 ## 1. Get an image the cluster can pull
 
