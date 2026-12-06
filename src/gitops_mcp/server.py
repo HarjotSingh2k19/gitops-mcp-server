@@ -8,7 +8,8 @@ from gitops_mcp import __version__
 from gitops_mcp.config import Config
 from gitops_mcp.k8s.backend import KubernetesBackend
 from gitops_mcp.policy import Policy
-from gitops_mcp.tools import deployments, pods
+from gitops_mcp.prom.backend import PrometheusBackend
+from gitops_mcp.tools import deployments, pods, prometheus
 from gitops_mcp.tools.context import ToolContext
 
 SERVER_NAME = "gitops-mcp-server"
@@ -20,11 +21,22 @@ def _default_kube() -> KubernetesBackend:
     return KubeClient()
 
 
-def create_server(config: Config | None = None, kube: KubernetesBackend | None = None) -> MCPServer:
+def _default_prom(config: Config) -> PrometheusBackend:
+    from gitops_mcp.prom.client import PrometheusClient
+
+    return PrometheusClient(config.prometheus_url, config.http_timeout_seconds)
+
+
+def create_server(
+    config: Config | None = None,
+    kube: KubernetesBackend | None = None,
+    prom: PrometheusBackend | None = None,
+) -> MCPServer:
     """Build the MCP server and register its tools.
 
-    `kube` lets tests inject a fake backend. By default the real client is
-    created on first use, so the server starts without a reachable cluster.
+    `kube` and `prom` let tests inject fake backends. By default the real
+    clients are created on first use, so the server starts without a reachable
+    cluster or Prometheus.
     """
     config = config or Config.from_env()
     cache: list[KubernetesBackend] = [kube] if kube else []
@@ -34,7 +46,14 @@ def create_server(config: Config | None = None, kube: KubernetesBackend | None =
             cache.append(_default_kube())
         return cache[0]
 
-    ctx = ToolContext(config=config, policy=Policy(config), kube=get_kube)
+    prom_cache: list[PrometheusBackend] = [prom] if prom else []
+
+    def get_prom() -> PrometheusBackend:
+        if not prom_cache:
+            prom_cache.append(_default_prom(config))
+        return prom_cache[0]
+
+    ctx = ToolContext(config=config, policy=Policy(config), kube=get_kube, prom=get_prom)
 
     server = MCPServer(
         SERVER_NAME,
@@ -58,6 +77,7 @@ def create_server(config: Config | None = None, kube: KubernetesBackend | None =
 
     pods.register(server, ctx)
     deployments.register(server, ctx)
+    prometheus.register(server, ctx)
 
     return server
 
