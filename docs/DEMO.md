@@ -12,8 +12,8 @@ make -C dev up demo                 # cluster + healthy, crashing and bad-image 
 make -C dev prometheus              # metrics
 make -C dev argocd argocd-app       # Argo CD + a guestbook application
 
-docker build -t gitops-mcp-server:dev3 .
-kind load docker-image gitops-mcp-server:dev3 --name gitops-mcp-dev
+docker build -t gitops-mcp-server:dev4 .
+kind load docker-image gitops-mcp-server:dev4 --name gitops-mcp-dev
 
 # Secrets stay out of Git. Create them directly in the cluster.
 kubectl create namespace mcp

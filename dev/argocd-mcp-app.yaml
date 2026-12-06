@@ -23,14 +23,14 @@ spec:
       valuesObject:
         image:
           repository: gitops-mcp-server
-          tag: dev3
+          tag: dev4
         config:
-          allowedNamespaces: [demo, guestbook, monitoring]
+          allowedNamespaces: [demo, guestbook, monitoring, travelmemory]
           prometheusUrl: http://prometheus-server.monitoring.svc:80
           argocdUrl: http://argocd-server.argocd.svc:80
           writesEnabled: false
         rbac:
-          namespaces: [demo, guestbook]
+          namespaces: [demo, guestbook, travelmemory]
           allowScale: false
         auth:
           existingSecret: mcp-secrets
