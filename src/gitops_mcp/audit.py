@@ -109,6 +109,18 @@ class AuditLog:
         }
         self._emit(json.dumps(event, ensure_ascii=False, default=str))
 
+    def record_auth_failure(self, path: str, client: str | None, reason: str) -> None:
+        """Record a rejected HTTP request. Never includes the credential presented."""
+        event = {
+            "ts": self._clock().isoformat(timespec="milliseconds"),
+            "event": "auth_failure",
+            "session": self.session_id,
+            "path": path[:200],
+            "client": client,
+            "reason": reason,
+        }
+        self._emit(json.dumps(event, ensure_ascii=False, default=str))
+
     def _emit(self, line: str) -> None:
         with self._lock:
             try:
