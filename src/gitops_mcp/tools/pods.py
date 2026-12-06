@@ -8,6 +8,7 @@ import anyio
 from mcp.server.mcpserver import MCPServer
 
 from gitops_mcp.k8s.models import PodSummary
+from gitops_mcp.redact import redact_text
 from gitops_mcp.tools.context import ToolContext
 from gitops_mcp.tools.errors import surface_errors
 
@@ -60,7 +61,7 @@ def register(server: MCPServer, ctx: ToolContext) -> None:
         """Get the most recent log lines of a pod.
 
         Set previous=true to read the logs of the last crashed container instance.
-        Output is capped in both lines and size.
+        Output is capped in both lines and size, and secret-looking values are redacted.
         """
         ns = ctx.policy.require_namespace(namespace)
         ctx.policy.validate_name(pod, "pod")
@@ -70,7 +71,10 @@ def register(server: MCPServer, ctx: ToolContext) -> None:
         text = await anyio.to_thread.run_sync(
             lambda: ctx.kube().get_pod_logs(ns, pod, container, lines, previous)
         )
-        text, truncated = truncate_tail(text)
+        text_before_redaction = text
+        # Services sometimes print credentials. Hide them before the AI sees the logs.
+        clean = redact_text(text)
+        text, truncated = truncate_tail(clean)
         return {
             "namespace": ns,
             "pod": pod,
@@ -78,5 +82,6 @@ def register(server: MCPServer, ctx: ToolContext) -> None:
             "previous": previous,
             "requested_lines": lines,
             "truncated": truncated,
+            "secrets_redacted": clean != text_before_redaction,
             "logs": text,
         }
