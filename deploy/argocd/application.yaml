@@ -1,0 +1,55 @@
+# Argo CD Application that deploys gitops-mcp-server into a cluster by GitOps.
+#
+# Copy this file into the repository your Argo CD watches (for TravelMemory: the
+# config/GitOps repo), then adjust the marked values. Argo CD pulls the Helm chart from
+# this repository, so changing anything below is a reviewed Git change.
+#
+# Prerequisite: a Secret named by auth.existingSecret in the target namespace, holding the
+# bearer token (key "auth-token") and, when argocdUrl is set, a READ-ONLY Argo CD token
+# (key "argocd-token"). Create it outside Git (External Secrets, or the Secrets Store CSI
+# driver with "sync as Kubernetes Secret" from AWS Secrets Manager).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gitops-mcp-server
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/HarjotSingh2k19/gitops-mcp-server.git
+    # Pin a release tag in production instead of following main.
+    targetRevision: main
+    path: charts/gitops-mcp-server
+    helm:
+      releaseName: mcp
+      valuesObject:
+        image:
+          repository: ghcr.io/harjotsingh2k19/gitops-mcp-server # CHANGE: your registry (e.g. ECR)
+          # digest: sha256:<64 hex>   # recommended: pin by content
+        config:
+          # Namespaces the tools may touch (also the default RBAC scope).
+          allowedNamespaces: [travelmemory, monitoring] # CHANGE
+          prometheusUrl: http://prometheus-server.monitoring.svc:80 # CHANGE if different
+          argocdUrl: http://argocd-server.argocd.svc:80 # CHANGE if different
+          # Writes stay off until a reviewed commit turns both switches on:
+          #   config.writesEnabled: true  and  rbac.allowScale: true
+          writesEnabled: false
+        rbac:
+          allowScale: false
+        auth:
+          existingSecret: mcp-secrets
+        serviceAccount:
+          annotations: {}
+          # IRSA (only if the server ever needs AWS APIs; it does not today):
+          # eks.amazonaws.com/role-arn: arn:aws:iam::<account>:role/<role>
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mcp
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
