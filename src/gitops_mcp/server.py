@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import sys
+
 from mcp.server.mcpserver import MCPServer
 
 from gitops_mcp import __version__, prompts, resources
 from gitops_mcp.argocd.backend import ArgoCDBackend
 from gitops_mcp.audit import AuditLog
-from gitops_mcp.config import Config
+from gitops_mcp.config import Config, ConfigError
 from gitops_mcp.k8s.backend import KubernetesBackend
 from gitops_mcp.policy import Policy
 from gitops_mcp.prom.backend import PrometheusBackend
@@ -118,7 +120,13 @@ def create_server(
 
 def main() -> None:
     """Run the server over stdio, the transport used by local MCP clients."""
-    create_server().run(transport="stdio")
+    try:
+        server = create_server()
+    except ConfigError as exc:
+        # A configuration mistake is the user's to fix: one clear line, no traceback.
+        print(f"gitops-mcp-server: configuration error: {exc}", file=sys.stderr)
+        raise SystemExit(2) from None
+    server.run(transport="stdio")
 
 
 if __name__ == "__main__":
