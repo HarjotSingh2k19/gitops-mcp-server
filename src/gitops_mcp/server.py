@@ -9,7 +9,7 @@ from gitops_mcp.config import Config
 from gitops_mcp.k8s.backend import KubernetesBackend
 from gitops_mcp.policy import Policy
 from gitops_mcp.prom.backend import PrometheusBackend
-from gitops_mcp.tools import deployments, pods, prometheus
+from gitops_mcp.tools import anomalies, deployments, pods, prometheus
 from gitops_mcp.tools.context import ToolContext
 
 SERVER_NAME = "gitops-mcp-server"
@@ -78,6 +78,7 @@ def create_server(
     pods.register(server, ctx)
     deployments.register(server, ctx)
     prometheus.register(server, ctx)
+    anomalies.register(server, ctx)
 
     return server
 
