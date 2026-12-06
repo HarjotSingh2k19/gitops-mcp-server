@@ -81,6 +81,23 @@ Security notes:
   beyond the local machine or cluster network.
 - Stopping with SIGTERM shuts down gracefully (the process exits with status 143).
 
+## Container image
+
+```bash
+docker build -t gitops-mcp-server:dev .
+docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -e GITOPS_MCP_AUTH_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')" \
+  -e GITOPS_MCP_ALLOWED_HOSTS='localhost:*' -p 8080:8080 gitops-mcp-server:dev
+```
+
+- Multi-stage build with a pinned `uv`; the final image has no build tools or source tree.
+- Runs as numeric user `10001`, so Kubernetes can enforce `runAsNonRoot`. Works with a read-only
+  root filesystem and all capabilities dropped.
+- OS security updates are applied when the image is built. A Trivy scan of the image shows no
+  HIGH or CRITICAL findings (checked with `--ignore-unfixed`).
+- It refuses to start without `GITOPS_MCP_AUTH_TOKEN` and `GITOPS_MCP_ALLOWED_HOSTS`.
+- Size is about 450 MB; the official `kubernetes` client alone is about 120 MB.
+
 ## Tools
 
 | Tool | Type | Purpose |
