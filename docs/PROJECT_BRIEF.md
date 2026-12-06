@@ -81,3 +81,22 @@ flowchart LR
 - A disallowed namespace or an over-limit scale request is refused and logged.
 - `helm lint` is clean and the image has no critical Trivy findings.
 - The README lets a stranger run the demo.
+
+## Outcome
+
+All ten roadmap items are done and every success criterion above was met on a local kind cluster:
+the live demo works, refusals are logged, `helm lint` is clean, the image has no fixable HIGH or
+CRITICAL findings, and `docs/DEMO.md` lets someone else run it.
+
+Changes from the original plan, and why:
+
+- **MCP SDK v2.** `FastMCP` is now `MCPServer`; the SDK also hides exception text unless it is a
+  `ToolError`, which shaped the error handling (`tools/guard.py`).
+- **More hardening than planned**, found by testing rather than designed up front: validation of
+  every setting at startup, silencing of library logs that leaked query text, bounded regexes after
+  redaction turned out to be quadratic, tokens delivered as files instead of environment variables.
+- **The server itself is deployed by Argo CD** (`deploy/argocd/application.yaml`), not only the demo apps.
+- **The anomaly detector finds change, not "bad"**: a sustained spike joins its baseline within
+  minutes. Measured live and documented.
+- **Not done:** deployment to EKS (the guide is written and marked untested), a test with a desktop
+  AI client (tested with the MCP Python client), per-user auth, rate limiting, TLS termination.
