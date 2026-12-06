@@ -11,6 +11,7 @@ from gitops_mcp.argocd.backend import ArgoCDBackend
 from gitops_mcp.audit import AuditLog
 from gitops_mcp.config import Config, ConfigError
 from gitops_mcp.k8s.backend import KubernetesBackend
+from gitops_mcp.logs import harden_logging
 from gitops_mcp.policy import Policy
 from gitops_mcp.prom.backend import PrometheusBackend
 from gitops_mcp.tools import anomalies, deployments, pods, prometheus, scale
@@ -90,6 +91,9 @@ def create_server(
             "Read tools are safe. Write tools preview by default and need confirm=true."
         ),
     )
+
+    # The SDK configures logging when the server is created, so harden afterwards.
+    harden_logging()
 
     @server.tool()
     @ctx.guard
