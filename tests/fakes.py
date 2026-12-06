@@ -20,8 +20,15 @@ def pod(name, status="Running", ready="1/1", restarts=0, namespace="demo"):
 
 
 class FakeKube:
-    def __init__(self, pods=None, logs="", deployment: DeploymentDetails | None = None):
+    def __init__(
+        self,
+        pods=None,
+        logs="",
+        deployment: DeploymentDetails | None = None,
+        deployments=None,
+    ):
         self.pods = pods or []
+        self.deployments = deployments or []
         self.logs = logs
         self.deployment = deployment
         self.calls: list[tuple] = []
@@ -33,6 +40,10 @@ class FakeKube:
     def get_pod_logs(self, namespace, pod, container=None, tail_lines=100, previous=False):
         self.calls.append(("get_pod_logs", namespace, pod, container, tail_lines, previous))
         return self.logs
+
+    def list_deployments(self, namespace):
+        self.calls.append(("list_deployments", namespace))
+        return self.deployments
 
     def scale_deployment(self, namespace, name, replicas):
         self.calls.append(("scale_deployment", namespace, name, replicas))

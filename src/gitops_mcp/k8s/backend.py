@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from gitops_mcp.k8s.models import DeploymentDetails, PodSummary
+from gitops_mcp.k8s.models import DeploymentDetails, DeploymentSummary, PodSummary
 
 
 class KubernetesBackend(Protocol):
@@ -20,5 +20,7 @@ class KubernetesBackend(Protocol):
     ) -> str: ...
 
     def get_deployment(self, namespace: str, name: str) -> DeploymentDetails: ...
+
+    def list_deployments(self, namespace: str) -> list[DeploymentSummary]: ...
 
     def scale_deployment(self, namespace: str, name: str, replicas: int) -> None: ...

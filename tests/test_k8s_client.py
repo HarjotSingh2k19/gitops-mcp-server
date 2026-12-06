@@ -157,6 +157,13 @@ class FakeApps:
     def read_namespaced_deployment(self, name, namespace):
         return make_deployment()
 
+    def list_namespaced_deployment(self, namespace):
+        db = make_deployment()
+        db.metadata.name = "db"
+        db.spec.replicas = 0
+        db.status.ready_replicas = None
+        return client.V1DeploymentList(items=[make_deployment(), db])
+
     def patch_namespaced_deployment_scale(self, name, namespace, body):
         if self.error:
             raise self.error
@@ -266,3 +273,11 @@ def test_very_long_api_messages_are_clipped():
     with pytest.raises(BackendError) as info:
         kube.list_pods("demo")
     assert len(str(info.value)) < 450
+
+
+def test_list_deployments_reports_desired_and_ready():
+    result = KubeClient(core=FakeCore(), apps=FakeApps()).list_deployments("demo")
+    assert [(d.name, d.desired_replicas, d.ready_replicas) for d in result] == [
+        ("web", 3, 1),
+        ("db", 0, 0),
+    ]
