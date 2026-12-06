@@ -1,0 +1,3 @@
+# Deliberate fake credential used by the redaction unit test (tests/test_redact.py).
+# Pinned to the exact commit, file, rule and line so nothing else is exempted.
+db9f9c02f5faa5cfaec2138b925a19cd88516d01:tests/test_redact.py:generic-api-key:16
