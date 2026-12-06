@@ -62,3 +62,17 @@ def test_prometheus_settings():
 def test_invalid_timeout_raises():
     with pytest.raises(ConfigError):
         Config.from_env({"GITOPS_MCP_HTTP_TIMEOUT_SECONDS": "0"})
+
+
+def test_argocd_settings_and_token_is_hidden_from_repr():
+    config = Config.from_env(
+        {
+            "GITOPS_MCP_ARGOCD_URL": "http://argocd-server.argocd:80/",
+            "GITOPS_MCP_ARGOCD_TOKEN": " s3cret-token ",
+        }
+    )
+    assert config.argocd_url == "http://argocd-server.argocd:80"
+    assert config.argocd_token == "s3cret-token"
+    assert "s3cret-token" not in repr(config)
+    assert Config.from_env({}).argocd_token is None
+    assert Config.from_env({"GITOPS_MCP_ARGOCD_TOKEN": "  "}).argocd_token is None
