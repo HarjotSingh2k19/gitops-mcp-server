@@ -123,14 +123,24 @@ def create_server(
 
 
 def main() -> None:
-    """Run the server over stdio, the transport used by local MCP clients."""
+    """Run the server over the configured transport (stdio by default)."""
     try:
-        server = create_server()
+        config = Config.from_env()
+        audit = AuditLog.to_destination(config.audit_log)
+        server = create_server(config, audit=audit)
     except ConfigError as exc:
         # A configuration mistake is the user's to fix: one clear line, no traceback.
         print(f"gitops-mcp-server: configuration error: {exc}", file=sys.stderr)
         raise SystemExit(2) from None
-    server.run(transport="stdio")
+    try:
+        if config.transport == "http":
+            from gitops_mcp.http_app import run_http
+
+            run_http(server, config, audit)
+        else:
+            server.run(transport="stdio")
+    finally:
+        audit.close()
 
 
 if __name__ == "__main__":

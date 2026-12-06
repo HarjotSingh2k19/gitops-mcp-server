@@ -11,6 +11,7 @@ Layers, outermost first:
 from __future__ import annotations
 
 import hmac
+import sys
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
@@ -79,3 +80,23 @@ def build_http_app(server: MCPServer, config: Config, audit: AuditLog) -> ASGIAp
     app = server.streamable_http_app(transport_security=security, host=config.http_host)
     app.add_middleware(BearerAuthMiddleware, token=config.auth_token, audit=audit)
     return app
+
+
+def run_http(server: MCPServer, config: Config, audit: AuditLog) -> None:
+    """Serve the MCP endpoint over HTTP until the process is stopped (SIGTERM or Ctrl-C)."""
+    import uvicorn
+
+    app = build_http_app(server, config, audit)
+    print(
+        f"gitops-mcp-server: listening on http://{config.http_host}:{config.http_port}/mcp "
+        "(plain HTTP: put TLS in front of it for anything beyond the local machine or cluster)",
+        file=sys.stderr,
+    )
+    uvicorn.run(
+        app,
+        host=config.http_host,
+        port=config.http_port,
+        log_level="warning",
+        access_log=False,  # access lines would repeat request URLs
+        server_header=False,
+    )

@@ -9,6 +9,7 @@ dependencies = [
     "httpx>=0.29.0",
     "kubernetes>=37.0.3",
     "mcp>=2,<3",
+    "uvicorn>=0.55.0",
 ]
 
 [project.scripts]
