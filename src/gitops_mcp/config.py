@@ -63,6 +63,37 @@ def _parse_transport(value: str) -> str:
     return transport
 
 
+MAX_SECRET_FILE_BYTES = 8192
+
+
+def _read_secret(source: Mapping[str, str], key: str) -> str | None:
+    """A secret from `GITOPS_MCP_<KEY>`, or from the file named by `GITOPS_MCP_<KEY>_FILE`.
+
+    Files are preferred in production: environment variables show up in process
+    listings and crash dumps, and mounted files are what secret stores (such as the
+    Secrets Store CSI driver) deliver. Setting both is a mistake and is refused.
+    """
+    var = ENV_PREFIX + key
+    file_var = var + "_FILE"
+    value = source.get(var)
+    path = (source.get(file_var) or "").strip()
+    if value and path:
+        raise ConfigError(f"set only one of {var} and {file_var}")
+    if not path:
+        return value
+    try:
+        with open(path, "rb") as handle:
+            raw = handle.read(MAX_SECRET_FILE_BYTES + 1)
+    except OSError as exc:
+        raise ConfigError(f"cannot read {file_var} ({path!r}): {exc.strerror}") from exc
+    if len(raw) > MAX_SECRET_FILE_BYTES:
+        raise ConfigError(f"{file_var} ({path!r}) is larger than {MAX_SECRET_FILE_BYTES} bytes")
+    text = raw.decode("utf-8", errors="replace").strip()
+    if not text:
+        raise ConfigError(f"{file_var} ({path!r}) is empty")
+    return text
+
+
 def _parse_auth_token(value: str | None) -> str | None:
     token = (value or "").strip()
     if not token:
@@ -162,12 +193,12 @@ class Config:
         prom_url = get("PROMETHEUS_URL")
         timeout = get("HTTP_TIMEOUT_SECONDS")
         argocd_url = get("ARGOCD_URL")
-        argocd_token = get("ARGOCD_TOKEN")
+        argocd_token = _read_secret(source, "ARGOCD_TOKEN")
         audit_log = get("AUDIT_LOG")
         transport = get("TRANSPORT")
         http_host = get("HTTP_HOST")
         http_port = get("HTTP_PORT")
-        auth_token = get("AUTH_TOKEN")
+        auth_token = _read_secret(source, "AUTH_TOKEN")
         allowed_hosts = get("ALLOWED_HOSTS")
 
         config = cls(
