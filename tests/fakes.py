@@ -42,9 +42,12 @@ class FakeKube:
 
 
 class FakeProm:
-    def __init__(self, samples=None, series=None):
+    """Fake Prometheus. `series_map` picks range results by a substring of the query."""
+
+    def __init__(self, samples=None, series=None, series_map=None):
         self.samples = samples or []
         self.series = series or []
+        self.series_map = series_map or {}
         self.calls: list[tuple] = []
 
     def query(self, promql):
@@ -52,5 +55,8 @@ class FakeProm:
         return self.samples
 
     def query_range(self, promql, start, end, step_seconds):
-        self.calls.append(("query_range", promql, step_seconds))
+        self.calls.append(("query_range", promql, step_seconds, end - start))
+        for key, value in self.series_map.items():
+            if key in promql:
+                return value
         return self.series
