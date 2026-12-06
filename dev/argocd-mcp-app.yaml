@@ -1,0 +1,40 @@
+# The same Application for the local kind cluster: uses the locally loaded image and the
+# demo namespaces. Apply with `make -C dev mcp-gitops` after loading the image.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gitops-mcp-server
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/HarjotSingh2k19/gitops-mcp-server.git
+    targetRevision: main
+    path: charts/gitops-mcp-server
+    helm:
+      releaseName: mcp
+      valuesObject:
+        image:
+          repository: gitops-mcp-server
+          tag: dev2
+        config:
+          allowedNamespaces: [demo, guestbook, monitoring]
+          prometheusUrl: http://prometheus-server.monitoring.svc:80
+          argocdUrl: http://argocd-server.argocd.svc:80
+          writesEnabled: false
+        rbac:
+          namespaces: [demo, guestbook]
+          allowScale: false
+        auth:
+          existingSecret: mcp-secrets
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mcp
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
