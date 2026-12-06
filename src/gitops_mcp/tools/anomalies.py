@@ -12,7 +12,6 @@ from mcp.server.mcpserver import MCPServer
 from gitops_mcp.policy import PolicyError
 from gitops_mcp.prom.anomaly import detect
 from gitops_mcp.tools.context import ToolContext
-from gitops_mcp.tools.errors import surface_errors
 
 MAX_POINTS = 500  # keep range queries small whatever the baseline length
 MIN_BASELINE_POINTS = 10
@@ -45,7 +44,7 @@ def signal_queries(namespace: str, step_seconds: int, recent_minutes: int) -> di
 
 def register(server: MCPServer, ctx: ToolContext) -> None:
     @server.tool()
-    @surface_errors
+    @ctx.guard
     async def get_anomaly_flags(
         namespace: str,
         baseline_minutes: int = 60,
