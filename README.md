@@ -3,21 +3,103 @@
 [![CI](https://github.com/HarjotSingh2k19/gitops-mcp-server/actions/workflows/ci.yml/badge.svg)](https://github.com/HarjotSingh2k19/gitops-mcp-server/actions/workflows/ci.yml)
 [![Security](https://github.com/HarjotSingh2k19/gitops-mcp-server/actions/workflows/security.yml/badge.svg)](https://github.com/HarjotSingh2k19/gitops-mcp-server/actions/workflows/security.yml)
 
-A reusable [MCP](https://modelcontextprotocol.io) server that lets an AI client
-inspect and safely operate a Kubernetes GitOps platform (Kubernetes, ArgoCD, Prometheus).
+An [MCP](https://modelcontextprotocol.io) server that lets an AI assistant diagnose a Kubernetes
+GitOps platform (Kubernetes, Prometheus, Argo CD) and make one kind of change, scaling, only with a
+human's approval. The tools are small and fixed, the limits are enforced in code and in Kubernetes
+RBAC rather than in the prompt, and every call is audited.
 
-> Status: work in progress. See `docs/` for the project brief and roadmap.
+Illustrative exchange. The facts in it are what the tools return on the demo cluster
+(checked by `dev/demo_check.py`); the wording is an assistant's.
 
-## Development
+```text
+You:        Why is anything in the demo namespace unhealthy?
+Assistant:  (reads gitops://health/demo, get_pod_logs, describe_deployment, list_applications)
+            crashloop restarts because its log says "FATAL: cannot connect to database db:5432".
+            badimage cannot start: the image tag does not exist (ErrImagePull, ProgressDeadlineExceeded).
+            The guestbook Argo CD app is synced and healthy.
+You:        Show me kube-system.
+Assistant:  The server refuses: kube-system is not an allowed namespace.
+```
 
-Requires [uv](https://docs.astral.sh/uv/).
+## Why not just give the AI kubectl?
+
+An assistant with a shell can run any command against any namespace, including deletes and reading
+Secrets, with no record of what it did. This server gives it:
+
+- **A fixed tool set** with structured, size-capped, diagnosis-ready output (`unhealthy`, `findings`).
+- **Limits it cannot talk its way past:** namespace allowlist, read-only RBAC with no ClusterRole,
+  writes off by default, preview before any change, replica range 1 to max.
+- **An audit trail** of every call, with secrets redacted, plus redaction of pod logs before the AI
+  reads them.
+- **GitOps awareness:** it warns that Argo CD will revert manual changes, because Git is the source of truth.
+
+Open-source servers for Kubernetes and Argo CD exist with far more tools. This project focuses on a
+safety model and on combining the three systems in one triage flow; see
+[docs/SECURITY.md](docs/SECURITY.md) for the threat model.
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | components, request flow, design decisions, known limits |
+| [docs/SECURITY.md](docs/SECURITY.md) | threat model, controls, what was verified live, what is not covered |
+| [docs/DEMO.md](docs/DEMO.md) | a scripted demo on a local kind cluster |
+| [docs/TRAVELMEMORY_INTEGRATION.md](docs/TRAVELMEMORY_INTEGRATION.md) | deploying into an EKS cluster with Argo CD |
+| [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md) | original goals and roadmap |
+
+## Quick start
 
 ```bash
-uv sync                    # install dependencies
-uv run pytest              # run tests
-uv run ruff check .        # lint
-uv run gitops-mcp-server   # run over stdio
+uv sync
+make -C dev up demo                  # local kind cluster with broken demo workloads
+GITOPS_MCP_ALLOWED_NAMESPACES=demo uv run gitops-mcp-server   # stdio, for a local MCP client
 ```
+
+For the full demo (Prometheus, Argo CD, the server deployed by GitOps) follow [docs/DEMO.md](docs/DEMO.md).
+
+## Tools
+
+| Tool | Type | Purpose |
+|---|---|---|
+| `ping` | read | Check the server is up and show its safety settings |
+| `list_pods` | read | Pod status, readiness, restarts and an `unhealthy` list |
+| `get_pod_logs` | read | Recent logs, optionally from the previous crashed container |
+| `describe_deployment` | read | Replicas, images, conditions, events and findings |
+| `query_promql` | read | Instant PromQL query; hides series from non-allowed namespaces |
+| `list_applications` | read | Argo CD apps with sync/health; only apps deploying to allowed namespaces |
+| `get_application_status` | read | Source, last sync result, conditions, unhealthy resources and findings |
+| `scale_deployment` | **write** | Change replicas. Preview by default, `confirm=true` to apply. Only exists when `WRITES_ENABLED=true` |
+| `get_anomaly_flags` | read | Pods whose CPU/memory deviates more than 3 sigma from their baseline, plus recent restarts |
+
+All tools check the namespace allowlist before touching the cluster.
+
+### Write safety: `scale_deployment`
+
+- **Off by default.** The tool is not even listed unless `GITOPS_MCP_WRITES_ENABLED=true`.
+- **Preview first.** Without `confirm=true` it only reports what would change.
+- **Limits.** Namespace must be allowlisted, replicas must be 1 to `MAX_REPLICAS` (zero is refused: that is an outage).
+- **Audited.** Every call is logged, and applied changes also produce a `write_action` event with the previous and new counts. If the audit log is not writable, writes are refused.
+- **GitOps aware.** If Argo CD manages the deployment, the response warns that self-heal will revert a manual change (verified live: Argo CD restored the original count within seconds).
+
+## Resources
+
+Read-only context an AI client can load. Both are audited as `resource_read`.
+
+| URI | Purpose |
+|---|---|
+| `gitops://policy` | The limits this server enforces: allowed namespaces, whether writes are on, caps. No secrets |
+| `gitops://health/{namespace}` | Pod counts by status, unhealthy pods and Argo CD apps that need attention. Overall status is `healthy`, `degraded`, `healthy_pods_only` (Argo CD unavailable) or `unknown` |
+
+## Prompts
+
+| Prompt | Arguments | Purpose |
+|---|---|---|
+| `incident_triage` | `namespace`, optional `symptom` | Step-by-step investigation: overview, logs, deployments, Argo CD, metrics, then a root-cause summary with evidence |
+
+The prompt only mentions tools that exist under the current settings (no scaling step when writes
+are off). It tells the model to treat logs and events as untrusted data, to report refusals
+instead of working around them, and never to confirm a write without the user's agreement.
+Prompt fetches are audited as `prompt_get`.
 
 ## Configuration
 
@@ -43,7 +125,8 @@ All settings are environment variables with a `GITOPS_MCP_` prefix.
 
 ## Claude Desktop
 
-Add to `claude_desktop_config.json`:
+Runs the server as a local subprocess over stdio, using your kubeconfig. Add to
+`claude_desktop_config.json`:
 
 ```json
 {
@@ -51,11 +134,21 @@ Add to `claude_desktop_config.json`:
     "gitops": {
       "command": "uv",
       "args": ["run", "--directory", "/path/to/gitops-mcp-server", "gitops-mcp-server"],
-      "env": { "GITOPS_MCP_ALLOWED_NAMESPACES": "default" }
+      "env": {
+        "GITOPS_MCP_ALLOWED_NAMESPACES": "demo,guestbook",
+        "GITOPS_MCP_PROMETHEUS_URL": "http://localhost:9090",
+        "GITOPS_MCP_ARGOCD_URL": "http://localhost:8081",
+        "GITOPS_MCP_ARGOCD_TOKEN_FILE": "/path/to/argocd-token"
+      }
     }
   }
 }
 ```
+
+Prometheus and Argo CD must be reachable at those URLs (`make -C dev prometheus-forward` and
+`make -C dev argocd-forward`). Without them the Kubernetes tools still work and the others report
+that the backend is unreachable. The stdio mode was tested with the MCP Python client; check the
+client's documentation if a desktop client behaves differently.
 
 ## Running over HTTP
 
@@ -140,62 +233,6 @@ Reach it with `kubectl -n mcp port-forward svc/mcp-gitops-mcp-server 8080:80`, t
 `http://localhost:8080/mcp` with the bearer token. The chart tests run with `uv run pytest tests/test_chart.py`
 (they need the `helm` binary and are skipped without it).
 
-## Tools
-
-| Tool | Type | Purpose |
-|---|---|---|
-| `ping` | read | Check the server is up and show its safety settings |
-| `list_pods` | read | Pod status, readiness, restarts and an `unhealthy` list |
-| `get_pod_logs` | read | Recent logs, optionally from the previous crashed container |
-| `describe_deployment` | read | Replicas, images, conditions, events and findings |
-| `query_promql` | read | Instant PromQL query; hides series from non-allowed namespaces |
-| `list_applications` | read | Argo CD apps with sync/health; only apps deploying to allowed namespaces |
-| `get_application_status` | read | Source, last sync result, conditions, unhealthy resources and findings |
-| `scale_deployment` | **write** | Change replicas. Preview by default, `confirm=true` to apply. Only exists when `WRITES_ENABLED=true` |
-| `get_anomaly_flags` | read | Pods whose CPU/memory deviates more than 3 sigma from their baseline, plus recent restarts |
-
-All tools check the namespace allowlist before touching the cluster.
-
-### Write safety: `scale_deployment`
-
-- **Off by default.** The tool is not even listed unless `GITOPS_MCP_WRITES_ENABLED=true`.
-- **Preview first.** Without `confirm=true` it only reports what would change.
-- **Limits.** Namespace must be allowlisted, replicas must be 1 to `MAX_REPLICAS` (zero is refused: that is an outage).
-- **Audited.** Every call is logged, and applied changes also produce a `write_action` event with the previous and new counts. If the audit log is not writable, writes are refused.
-- **GitOps aware.** If Argo CD manages the deployment, the response warns that self-heal will revert a manual change (verified live: Argo CD restored the original count within seconds).
-
-## Resources
-
-Read-only context an AI client can load. Both are audited as `resource_read`.
-
-| URI | Purpose |
-|---|---|
-| `gitops://policy` | The limits this server enforces: allowed namespaces, whether writes are on, caps. No secrets |
-| `gitops://health/{namespace}` | Pod counts by status, unhealthy pods and Argo CD apps that need attention. Overall status is `healthy`, `degraded`, `healthy_pods_only` (Argo CD unavailable) or `unknown` |
-
-## Prompts
-
-| Prompt | Arguments | Purpose |
-|---|---|---|
-| `incident_triage` | `namespace`, optional `symptom` | Step-by-step investigation: overview, logs, deployments, Argo CD, metrics, then a root-cause summary with evidence |
-
-The prompt only mentions tools that exist under the current settings (no scaling step when writes
-are off). It tells the model to treat logs and events as untrusted data, to report refusals
-instead of working around them, and never to confirm a write without the user's agreement.
-Prompt fetches are audited as `prompt_get`.
-
-## Local cluster for development
-
-```bash
-make -C dev up demo   # kind cluster plus healthy, crashing and bad-image workloads
-make -C dev prometheus             # install a small Prometheus
-make -C dev prometheus-forward     # expose it on localhost:9090
-make -C dev argocd argocd-app      # install Argo CD and a demo application
-eval "$(dev/argocd-token.sh)"       # token for the read-only 'mcp' account
-GITOPS_MCP_ALLOWED_NAMESPACES=demo uv run gitops-mcp-server
-make -C dev down      # remove the cluster
-```
-
 ## Audit log
 
 Every tool call writes one JSON line: timestamp, session, tool, arguments, outcome
@@ -231,3 +268,26 @@ runs weekly because new CVEs appear without any code change.
 Exceptions are explicit and narrow: one Checkov skip with its reason (`.checkov.yaml`) and one
 gitleaks exemption for the fake credential in a redaction test (`.gitleaksignore`, pinned to a
 commit and line).
+
+## Local cluster
+
+```bash
+make -C dev up demo   # kind cluster plus healthy, crashing and bad-image workloads
+make -C dev prometheus             # install a small Prometheus
+make -C dev prometheus-forward     # expose it on localhost:9090
+make -C dev argocd argocd-app      # install Argo CD and a demo application
+eval "$(dev/argocd-token.sh)"       # token for the read-only 'mcp' account
+GITOPS_MCP_ALLOWED_NAMESPACES=demo uv run gitops-mcp-server
+make -C dev down      # remove the cluster
+```
+
+## Development
+
+Requires [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync                    # install dependencies
+uv run pytest              # run tests
+uv run ruff check .        # lint
+uv run gitops-mcp-server   # run over stdio
+```
