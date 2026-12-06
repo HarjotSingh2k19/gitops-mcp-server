@@ -1,0 +1,10 @@
+# Overrides for running the real TravelMemory chart on kind: images built locally from the
+# TravelMemory source and loaded into the cluster instead of pulled from ECR.
+backend:
+  image:
+    repository: travelmemory-backend
+    tag: local
+frontend:
+  image:
+    repository: travelmemory-frontend
+    tag: local
