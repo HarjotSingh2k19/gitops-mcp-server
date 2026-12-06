@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "gitops-mcp-server.fullname" . }}
+  labels:
+    {{- include "gitops-mcp-server.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "gitops-mcp-server.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "gitops-mcp-server.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "gitops-mcp-server.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: server
+          image: "{{ .Values.image.repository }}:{{ default .Chart.AppVersion .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: GITOPS_MCP_TRANSPORT
+              value: "http"
+            - name: GITOPS_MCP_HTTP_HOST
+              value: "0.0.0.0"
+            - name: GITOPS_MCP_HTTP_PORT
+              value: "8080"
+            - name: GITOPS_MCP_ALLOWED_NAMESPACES
+              value: {{ join "," .Values.config.allowedNamespaces | quote }}
+            - name: GITOPS_MCP_WRITES_ENABLED
+              value: {{ .Values.config.writesEnabled | quote }}
+            - name: GITOPS_MCP_MAX_REPLICAS
+              value: {{ .Values.config.maxReplicas | quote }}
+            - name: GITOPS_MCP_ALLOWED_HOSTS
+              value: {{ include "gitops-mcp-server.allowedHosts" . | quote }}
+            {{- with .Values.config.prometheusUrl }}
+            - name: GITOPS_MCP_PROMETHEUS_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.config.argocdUrl }}
+            - name: GITOPS_MCP_ARGOCD_URL
+              value: {{ . | quote }}
+            {{- end }}
+            - name: GITOPS_MCP_AUDIT_LOG
+              value: "stderr"
+            - name: GITOPS_MCP_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.auth.existingSecret }}
+                  key: {{ .Values.auth.tokenKey }}
+            - name: GITOPS_MCP_ARGOCD_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.auth.existingSecret }}
+                  key: {{ .Values.auth.argocdTokenKey }}
+                  optional: true
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
