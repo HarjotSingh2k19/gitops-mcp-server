@@ -148,8 +148,17 @@ class FakeCore:
 
 
 class FakeApps:
+    def __init__(self, error=None):
+        self.error = error
+        self.patched = None
+
     def read_namespaced_deployment(self, name, namespace):
         return make_deployment()
+
+    def patch_namespaced_deployment_scale(self, name, namespace, body):
+        if self.error:
+            raise self.error
+        self.patched = (name, namespace, body)
 
 
 def test_kube_client_lists_pods():
@@ -182,3 +191,34 @@ def test_other_api_errors_map_to_backend_error():
     kube = KubeClient(core=FakeCore(error=forbidden), apps=FakeApps())
     with pytest.raises(BackendError, match="403"):
         kube.list_pods("demo")
+
+
+def test_scale_deployment_patches_the_scale_subresource():
+    apps = FakeApps()
+    KubeClient(core=FakeCore(), apps=apps).scale_deployment("demo", "web", 4)
+    assert apps.patched == ("web", "demo", {"spec": {"replicas": 4}})
+
+
+def test_scale_forbidden_maps_to_backend_error():
+    apps = FakeApps(error=ApiException(status=403, reason="Forbidden"))
+    with pytest.raises(BackendError, match="403"):
+        KubeClient(core=FakeCore(), apps=apps).scale_deployment("demo", "web", 4)
+
+
+def test_scale_missing_deployment_maps_to_not_found():
+    apps = FakeApps(error=ApiException(status=404))
+    with pytest.raises(NotFoundError):
+        KubeClient(core=FakeCore(), apps=apps).scale_deployment("demo", "web", 4)
+
+
+def test_argocd_managed_detection():
+    plain = make_deployment()
+    assert to_deployment_details(plain).argocd_managed is False
+
+    tracked = make_deployment()
+    tracked.metadata.annotations = {"argocd.argoproj.io/tracking-id": "app:apps/Deployment:x/web"}
+    assert to_deployment_details(tracked).argocd_managed is True
+
+    labelled = make_deployment()
+    labelled.metadata.labels = {"app.kubernetes.io/instance": "guestbook"}
+    assert to_deployment_details(labelled).argocd_managed is True
