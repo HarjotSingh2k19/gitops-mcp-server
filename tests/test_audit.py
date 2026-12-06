@@ -112,3 +112,12 @@ def test_write_action_failure_marks_log_unhealthy():
     log = AuditLog(sink=broken)
     log.record_action("x", {})
     assert not log.healthy
+
+
+def test_unwritable_audit_path_is_a_config_error_not_a_traceback(tmp_path):
+    import pytest
+
+    from gitops_mcp.config import ConfigError
+
+    with pytest.raises(ConfigError, match="cannot open the audit log"):
+        AuditLog.to_destination(str(tmp_path / "missing-dir" / "audit.jsonl"))

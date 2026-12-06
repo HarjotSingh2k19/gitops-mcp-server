@@ -20,6 +20,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
+from gitops_mcp.config import ConfigError
 from gitops_mcp.redact import redact_text, redact_value
 
 OK = "ok"
@@ -51,8 +52,14 @@ class AuditLog:
         """`stderr` or a file path. Files are opened append-only with mode 0600."""
         if destination == "stderr":
             return cls(sink=_write_stderr)
-        fd = os.open(destination, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-        handle = os.fdopen(fd, "a", encoding="utf-8")
+        try:
+            fd = os.open(destination, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            handle = os.fdopen(fd, "a", encoding="utf-8")
+        except OSError as exc:
+            raise ConfigError(
+                f"cannot open the audit log {destination!r}: {exc.strerror}. "
+                "Check GITOPS_MCP_AUDIT_LOG."
+            ) from exc
 
         def sink(line: str) -> None:
             handle.write(line + "\n")
