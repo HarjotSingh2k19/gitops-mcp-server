@@ -28,6 +28,13 @@ MAX_REPLICAS_CEILING = 1000
 MAX_LOG_LINES_CEILING = 5000
 HTTP_TIMEOUT_CEILING = 300
 
+TRANSPORTS = ("stdio", "http")
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+# Host header values accepted when the server listens on loopback only.
+LOOPBACK_ALLOWED_HOSTS = ("127.0.0.1:*", "localhost:*", "[::1]:*")
+MIN_AUTH_TOKEN_LENGTH = 16
+_HOST_ENTRY_RE = re.compile(r"^[A-Za-z0-9.\-\[\]:*]+$")
+
 
 def _split_csv(value: str) -> tuple[str, ...]:
     return tuple(item.strip() for item in value.split(",") if item.strip())
@@ -45,6 +52,35 @@ def _parse_namespaces(name: str, value: str) -> tuple[str, ...]:
         if item not in result:
             result.append(item)
     return tuple(result)
+
+
+def _parse_transport(value: str) -> str:
+    transport = value.strip().lower()
+    if transport not in TRANSPORTS:
+        raise ConfigError(
+            f"{ENV_PREFIX}TRANSPORT must be one of {', '.join(TRANSPORTS)}, got {value!r}"
+        )
+    return transport
+
+
+def _parse_auth_token(value: str | None) -> str | None:
+    token = (value or "").strip()
+    if not token:
+        return None
+    if len(token) < MIN_AUTH_TOKEN_LENGTH:
+        raise ConfigError(
+            f"{ENV_PREFIX}AUTH_TOKEN is too short: use at least {MIN_AUTH_TOKEN_LENGTH} characters"
+        )
+    return token
+
+
+def _parse_hosts(name: str, value: str) -> tuple[str, ...]:
+    """Host header allowlist entries: `name`, `name:port` or `name:*`."""
+    hosts = _split_csv(value)
+    for host in hosts:
+        if not _HOST_ENTRY_RE.fullmatch(host):
+            raise ConfigError(f"{name} has an invalid entry {host!r}")
+    return hosts
 
 
 def _parse_url(name: str, value: str) -> str:
@@ -100,6 +136,16 @@ class Config:
     # Where audit events go: "stderr" (default) or a file path. Never stdout,
     # which carries the MCP protocol when running over stdio.
     audit_log: str = "stderr"
+    # How clients connect: "stdio" (local client starts the process) or "http"
+    # (streamable HTTP, for running in a cluster).
+    transport: str = "stdio"
+    http_host: str = "127.0.0.1"
+    http_port: int = 8080
+    # Secret the HTTP clients must present as a bearer token. Required for http.
+    auth_token: str | None = field(default=None, repr=False)
+    # Accepted Host header values (DNS rebinding protection). Needed when the
+    # server listens on a non-loopback address.
+    allowed_hosts: tuple[str, ...] = ()
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Config:
@@ -118,8 +164,13 @@ class Config:
         argocd_url = get("ARGOCD_URL")
         argocd_token = get("ARGOCD_TOKEN")
         audit_log = get("AUDIT_LOG")
+        transport = get("TRANSPORT")
+        http_host = get("HTTP_HOST")
+        http_port = get("HTTP_PORT")
+        auth_token = get("AUTH_TOKEN")
+        allowed_hosts = get("ALLOWED_HOSTS")
 
-        return cls(
+        config = cls(
             allowed_namespaces=(
                 _parse_namespaces(ENV_PREFIX + "ALLOWED_NAMESPACES", namespaces)
                 if namespaces is not None
@@ -157,4 +208,38 @@ class Config:
             ),
             argocd_token=(argocd_token or "").strip() or None,
             audit_log=(audit_log or "").strip() or defaults.audit_log,
+            transport=_parse_transport(transport) if transport else defaults.transport,
+            http_host=(http_host or "").strip() or defaults.http_host,
+            http_port=(
+                _parse_int(ENV_PREFIX + "HTTP_PORT", http_port, 1, 65535)
+                if http_port is not None
+                else defaults.http_port
+            ),
+            auth_token=_parse_auth_token(auth_token),
+            allowed_hosts=(
+                _parse_hosts(ENV_PREFIX + "ALLOWED_HOSTS", allowed_hosts)
+                if allowed_hosts
+                else defaults.allowed_hosts
+            ),
         )
+        config.check_transport_settings()
+        return config
+
+    def check_transport_settings(self) -> None:
+        """Cross-field rules for HTTP mode. Fails at startup, not at first request."""
+        if self.transport != "http":
+            return
+        if not self.auth_token:
+            raise ConfigError(
+                f"{ENV_PREFIX}AUTH_TOKEN is required when {ENV_PREFIX}TRANSPORT=http "
+                f"(at least {MIN_AUTH_TOKEN_LENGTH} characters)"
+            )
+        if self.http_host not in LOOPBACK_HOSTS and not self.allowed_hosts:
+            raise ConfigError(
+                f"{ENV_PREFIX}ALLOWED_HOSTS is required when listening on {self.http_host!r}. "
+                "List the Host header values clients use, for example my-svc.my-ns.svc:*"
+            )
+
+    def effective_allowed_hosts(self) -> tuple[str, ...]:
+        """Host header allowlist: the configured one, or loopback names by default."""
+        return self.allowed_hosts or LOOPBACK_ALLOWED_HOSTS
