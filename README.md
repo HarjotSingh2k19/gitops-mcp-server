@@ -98,6 +98,41 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
 - It refuses to start without `GITOPS_MCP_AUTH_TOKEN` and `GITOPS_MCP_ALLOWED_HOSTS`.
 - Size is about 450 MB; the official `kubernetes` client alone is about 120 MB.
 
+## Deploy with Helm
+
+```bash
+# 1. The bearer token and (optionally) a read-only Argo CD token live in a Secret that is
+#    created outside Git (External Secrets, Secrets Store CSI driver, or by hand for a trial).
+kubectl -n mcp create secret generic mcp-secrets \
+  --from-literal=auth-token="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')" \
+  --from-literal=argocd-token="<read-only argocd token>"
+
+# 2. Install. The allowlist and the RBAC scope come from the same setting.
+helm install mcp charts/gitops-mcp-server -n mcp \
+  --set 'config.allowedNamespaces={app,monitoring}' \
+  --set auth.existingSecret=mcp-secrets \
+  --set config.prometheusUrl=http://prometheus-server.monitoring.svc:80 \
+  --set config.argocdUrl=http://argocd-server.argocd.svc:80
+```
+
+Least privilege, by design:
+- **No ClusterRole.** One namespaced `Role` per allowed namespace: `get`/`list` on pods, pod logs,
+  events and deployments. No access to Secrets.
+- **Writes are two switches.** `config.writesEnabled=true` registers `scale_deployment`;
+  `rbac.allowScale=true` adds `patch` on `deployments/scale`. The chart refuses to render if only one is set.
+- **Two layers.** `rbac.namespaces` can be narrower than `config.allowedNamespaces`: the app would
+  allow a namespace, and Kubernetes then denies it with the exact missing permission.
+- **Hardened pod.** Non-root uid 10001, read-only root filesystem, all capabilities dropped,
+  no privilege escalation, `RuntimeDefault` seccomp, resource limits.
+- **No secrets in values.** Tokens come from `auth.existingSecret`. Annotate the ServiceAccount
+  (`serviceAccount.annotations`) if you use IRSA.
+- **Optional NetworkPolicy** (`networkPolicy.enabled`, `networkPolicy.allowFrom`) to limit who can reach it.
+- One replica: MCP sessions are kept in memory.
+
+Reach it with `kubectl -n mcp port-forward svc/mcp-gitops-mcp-server 8080:80`, then use
+`http://localhost:8080/mcp` with the bearer token. The chart tests run with `uv run pytest tests/test_chart.py`
+(they need the `helm` binary and are skipped without it).
+
 ## Tools
 
 | Tool | Type | Purpose |
