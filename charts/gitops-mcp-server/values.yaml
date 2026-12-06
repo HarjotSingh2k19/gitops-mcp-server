@@ -1,0 +1,80 @@
+image:
+  repository: gitops-mcp-server
+  # Defaults to the chart appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# One replica on purpose: MCP sessions are held in memory.
+replicaCount: 1
+
+config:
+  # Namespaces the tools may touch. Also the default scope of the RBAC Roles.
+  allowedNamespaces: []
+  # Registers write tools (scale_deployment). Needs rbac.allowScale=true.
+  writesEnabled: false
+  maxReplicas: 5
+  # In-cluster URLs of the backends. Leave empty to leave the feature unconfigured.
+  prometheusUrl: ""
+  argocdUrl: ""
+  # Extra Host header values clients use to reach the server (the Service names
+  # and localhost are added automatically).
+  extraAllowedHosts: []
+
+auth:
+  # REQUIRED. Name of an existing Secret. Create it outside Git (for example with
+  # External Secrets or the Secrets Store CSI driver). Keys below.
+  existingSecret: ""
+  # Key holding the bearer token clients must send (>= 16 characters).
+  tokenKey: auth-token
+  # Key holding the read-only Argo CD API token. Optional.
+  argocdTokenKey: argocd-token
+
+serviceAccount:
+  create: true
+  name: ""
+  # For example eks.amazonaws.com/role-arn for IRSA. The server itself needs no AWS access.
+  annotations: {}
+
+rbac:
+  create: true
+  # Namespaces that get a read Role. Defaults to config.allowedNamespaces.
+  namespaces: []
+  # Adds patch on deployments/scale. Only meaningful with config.writesEnabled=true.
+  allowScale: false
+
+service:
+  type: ClusterIP
+  port: 80
+
+networkPolicy:
+  # Restricts ingress to the listed sources. Needs a CNI that enforces NetworkPolicy.
+  enabled: false
+  # Standard NetworkPolicy "from" entries, e.g. [{namespaceSelector: {matchLabels: {name: ai-gateway}}}]
+  allowFrom: []
+
+podAnnotations: {}
+podLabels: {}
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
