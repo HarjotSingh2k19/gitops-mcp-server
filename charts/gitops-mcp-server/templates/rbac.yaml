@@ -1,0 +1,41 @@
+{{- if .Values.rbac.create }}
+{{- /* One namespaced Role per allowed namespace. There is deliberately no ClusterRole. */}}
+{{- range $ns := (default .Values.config.allowedNamespaces .Values.rbac.namespaces) }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "gitops-mcp-server.fullname" $ }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "gitops-mcp-server.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events"]
+    verbs: ["get", "list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list"]
+  {{- if $.Values.rbac.allowScale }}
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale"]
+    verbs: ["get", "patch"]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "gitops-mcp-server.fullname" $ }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "gitops-mcp-server.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "gitops-mcp-server.fullname" $ }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "gitops-mcp-server.serviceAccountName" $ }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}
