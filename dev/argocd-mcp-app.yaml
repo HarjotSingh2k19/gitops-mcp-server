@@ -23,7 +23,7 @@ spec:
       valuesObject:
         image:
           repository: gitops-mcp-server
-          tag: dev3
+          tag: dev4
         config:
           allowedNamespaces: [demo, guestbook, monitoring, travelmemory]
           prometheusUrl: http://prometheus-server.monitoring.svc:80
