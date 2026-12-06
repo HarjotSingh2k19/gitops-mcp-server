@@ -1,0 +1,57 @@
+name: Release
+
+# Runs only when a version tag such as v0.1.0 is pushed. It builds the image, refuses to
+# publish it if the scan finds fixable HIGH or CRITICAL issues, then pushes it to GHCR.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write # only this job may publish
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/gitops-mcp-server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Tag, package and chart versions must agree
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          py=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
+          app=$(sed -n 's/^appVersion: "\(.*\)"/\1/p' charts/gitops-mcp-server/Chart.yaml)
+          echo "tag=$version pyproject=$py chart appVersion=$app"
+          test "$version" = "$py" && test "$version" = "$app"
+          echo "tag=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        run: docker build -t "$IMAGE:${{ steps.version.outputs.tag }}" .
+
+      - name: Scan before publishing
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ steps.version.outputs.tag }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Push and report the digest
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker push "$IMAGE:$TAG"
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$TAG")
+          echo "Published $digest" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Pin it in the Argo CD Application: image.digest=${digest#*@}" | tee -a "$GITHUB_STEP_SUMMARY"
