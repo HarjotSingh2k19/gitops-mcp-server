@@ -47,6 +47,9 @@ class EventInfo:
     message: str
     object: str
     count: int
+    # Seconds since the event was last seen. Kubernetes keeps events for about an
+    # hour, so an old warning may describe a problem that is already gone.
+    age_seconds: int | None = None
 
 
 @dataclass(frozen=True)

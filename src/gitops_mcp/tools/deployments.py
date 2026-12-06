@@ -10,6 +10,9 @@ from mcp.server.mcpserver import MCPServer
 from gitops_mcp.k8s.models import DeploymentDetails
 from gitops_mcp.tools.context import ToolContext
 
+# Warnings older than this are not reported as findings (they stay in recent_events).
+RECENT_WARNING_SECONDS = 15 * 60
+
 
 def diagnose(details: DeploymentDetails) -> list[str]:
     """Plain-language findings derived from the deployment state.
@@ -34,9 +37,17 @@ def diagnose(details: DeploymentDetails) -> list[str]:
             findings.append(f"Progressing is {cond.status}: {cond.reason or 'unknown reason'}.")
         if cond.type == "Available" and cond.status != "True":
             findings.append(f"Not available: {cond.reason or 'unknown reason'}.")
-    warnings = [e for e in details.recent_events if e.type == "Warning"]
+    warnings = [
+        e
+        for e in details.recent_events
+        if e.type == "Warning"
+        and (e.age_seconds is None or e.age_seconds <= RECENT_WARNING_SECONDS)
+    ]
     if warnings:
-        findings.append(f"{len(warnings)} recent warning event(s); newest: {warnings[0].reason}.")
+        newest = warnings[0].reason
+        findings.append(
+            f"{len(warnings)} warning event(s) in the last 15 minutes; newest: {newest}."
+        )
     return findings
 
 
