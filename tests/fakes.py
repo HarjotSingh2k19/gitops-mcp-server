@@ -39,3 +39,18 @@ class FakeKube:
         if self.deployment is None:
             raise NotFoundError(f"deployment {name!r} not found")
         return self.deployment
+
+
+class FakeProm:
+    def __init__(self, samples=None, series=None):
+        self.samples = samples or []
+        self.series = series or []
+        self.calls: list[tuple] = []
+
+    def query(self, promql):
+        self.calls.append(("query", promql))
+        return self.samples
+
+    def query_range(self, promql, start, end, step_seconds):
+        self.calls.append(("query_range", promql, step_seconds))
+        return self.series
