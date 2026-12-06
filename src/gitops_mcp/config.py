@@ -52,6 +52,10 @@ class Config:
     max_replicas: int = 5
     # Cap on log lines returned by log tools.
     max_log_lines: int = 200
+    # Base URL of the Prometheus HTTP API.
+    prometheus_url: str = "http://localhost:9090"
+    # Timeout for calls to Prometheus (and other HTTP backends).
+    http_timeout_seconds: int = 10
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Config:
@@ -65,6 +69,8 @@ class Config:
         writes = get("WRITES_ENABLED")
         max_replicas = get("MAX_REPLICAS")
         max_logs = get("MAX_LOG_LINES")
+        prom_url = get("PROMETHEUS_URL")
+        timeout = get("HTTP_TIMEOUT_SECONDS")
 
         return cls(
             allowed_namespaces=(
@@ -84,5 +90,11 @@ class Config:
                 _parse_int(ENV_PREFIX + "MAX_LOG_LINES", max_logs, 1)
                 if max_logs is not None
                 else defaults.max_log_lines
+            ),
+            prometheus_url=(prom_url or defaults.prometheus_url).rstrip("/"),
+            http_timeout_seconds=(
+                _parse_int(ENV_PREFIX + "HTTP_TIMEOUT_SECONDS", timeout, 1)
+                if timeout is not None
+                else defaults.http_timeout_seconds
             ),
         )

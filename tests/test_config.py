@@ -43,3 +43,22 @@ def test_empty_namespace_list_allows_nothing():
 def test_invalid_values_raise(key, value):
     with pytest.raises(ConfigError):
         Config.from_env({key: value})
+
+
+def test_prometheus_settings():
+    defaults = Config.from_env({})
+    assert defaults.prometheus_url == "http://localhost:9090"
+    assert defaults.http_timeout_seconds == 10
+    config = Config.from_env(
+        {
+            "GITOPS_MCP_PROMETHEUS_URL": "http://prometheus-server.monitoring:80/",
+            "GITOPS_MCP_HTTP_TIMEOUT_SECONDS": "3",
+        }
+    )
+    assert config.prometheus_url == "http://prometheus-server.monitoring:80"
+    assert config.http_timeout_seconds == 3
+
+
+def test_invalid_timeout_raises():
+    with pytest.raises(ConfigError):
+        Config.from_env({"GITOPS_MCP_HTTP_TIMEOUT_SECONDS": "0"})
