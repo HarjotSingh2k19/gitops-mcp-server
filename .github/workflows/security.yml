@@ -1,0 +1,99 @@
+name: Security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # New vulnerabilities are published without any code change, so scan weekly too.
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: secrets (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # scan the whole history, not only the latest commit
+          persist-credentials: false
+      - name: Scan history for committed secrets
+        # v8.30.1, pinned by digest. Exemptions live in .gitleaksignore.
+        run: >
+          docker run --rm -v "$PWD:/repo"
+          ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git /repo --no-banner --redact --exit-code 1
+
+  iac:
+    name: iac (checkov)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.1.0
+      - name: Render the chart in read-only and write-enabled modes
+        run: |
+          mkdir -p scan
+          cp Dockerfile scan/Dockerfile
+          DIGEST="sha256:$(printf 'a%.0s' $(seq 1 64))"
+          COMMON=(--set auth.existingSecret=mcp-secrets --set 'config.allowedNamespaces={demo,guestbook}'
+                  --set "image.digest=$DIGEST" --set config.argocdUrl=http://argocd-server.argocd.svc:80)
+          helm template mcp charts/gitops-mcp-server -n mcp "${COMMON[@]}" \
+            --set networkPolicy.enabled=true \
+            --set 'networkPolicy.allowFrom[0].podSelector.matchLabels.app=gateway' > scan/read-only.yaml
+          helm template mcp charts/gitops-mcp-server -n mcp "${COMMON[@]}" \
+            --set config.writesEnabled=true --set rbac.allowScale=true > scan/writes.yaml
+      - name: Checkov on the Dockerfile and the rendered chart
+        # 3.4.14, pinned by digest. Configuration and skip rationale: .checkov.yaml
+        run: >
+          docker run --rm -v "$PWD:/work" -w /work
+          bridgecrew/checkov@sha256:3f1d4443b31f76a125764803a786f1370a0fe84627d531e8890b7b5d35f73511
+          --config-file .checkov.yaml -d scan
+
+  deps:
+    name: deps (trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan the dependency lock file
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+  image:
+    name: image (trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the image
+        run: docker build -t gitops-mcp-server:ci .
+      - name: Scan the image (OS packages and Python packages)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: gitops-mcp-server:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
