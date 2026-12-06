@@ -1,0 +1,6 @@
+apiVersion: v2
+name: gitops-mcp-server
+description: MCP server that lets an AI client inspect and safely operate a Kubernetes GitOps platform
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

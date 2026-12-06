@@ -1,0 +1,9 @@
+gitops-mcp-server is deployed.
+
+Reach it from your machine:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "gitops-mcp-server.fullname" . }} 8080:{{ .Values.service.port }}
+  curl localhost:8080/healthz          # ok
+  MCP endpoint: http://localhost:8080/mcp   (header: Authorization: Bearer <token from secret {{ .Values.auth.existingSecret }})
+
+Read access is granted only in: {{ join ", " (default .Values.config.allowedNamespaces .Values.rbac.namespaces) }}
+Write tools: {{ if .Values.config.writesEnabled }}ENABLED (scale_deployment){{ else }}disabled{{ end }}
