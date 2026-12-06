@@ -18,6 +18,7 @@ from gitops_mcp.k8s.models import (
     ContainerInfo,
     DeploymentCondition,
     DeploymentDetails,
+    DeploymentSummary,
     EventInfo,
     PodSummary,
 )
@@ -180,6 +181,20 @@ class KubeClient:
             raise _wrap(exc, f"deployment {name!r}") from exc
         events = _events_for(name, raw_events.items)
         return to_deployment_details(dep, events)
+
+    def list_deployments(self, namespace: str) -> list[DeploymentSummary]:
+        try:
+            deployments = self._apps.list_namespaced_deployment(namespace)
+        except ApiException as exc:
+            raise _wrap(exc, f"deployments in namespace {namespace!r}") from exc
+        return [
+            DeploymentSummary(
+                name=d.metadata.name,
+                desired_replicas=d.spec.replicas if d.spec.replicas is not None else 1,
+                ready_replicas=(d.status.ready_replicas or 0) if d.status else 0,
+            )
+            for d in deployments.items
+        ]
 
     def scale_deployment(self, namespace: str, name: str, replicas: int) -> None:
         """Set the replica count through the scale subresource (needs deployments/scale)."""

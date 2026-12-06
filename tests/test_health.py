@@ -121,3 +121,52 @@ def test_resources_are_listed():
     static, templates = anyio.run(run)
     assert static == ["gitops://policy"]
     assert templates == ["gitops://health/{namespace}"]
+
+
+def dep(name, desired=1, ready=1):
+    from gitops_mcp.k8s.models import DeploymentSummary
+
+    return DeploymentSummary(name=name, desired_replicas=desired, ready_replicas=ready)
+
+
+def test_database_scaled_to_zero_is_not_reported_as_healthy():
+    # The TravelMemory outage: every pod that exists is fine, the database has no pods.
+    pods = [pod("backend-1"), pod("backend-2"), pod("frontend-1")]
+    deployments = [dep("backend", 2, 2), dep("frontend", 1, 1), dep("mongo", 0, 0)]
+    data = build_health("shop", pods, [app()], None, deployments)
+    assert data["status"] == "attention"
+    assert data["deployments"]["scaled_to_zero"] == ["mongo"]
+    assert data["deployments"]["not_ready"] == []
+
+
+def test_deployment_short_of_ready_replicas_is_degraded_even_without_a_pod_to_blame():
+    # e.g. pods not created yet because of a quota, or deleted mid-rollout
+    data = build_health("shop", [pod("api-1")], [app()], None, [dep("api", 3, 1)])
+    assert data["status"] == "degraded"
+    assert data["deployments"]["not_ready"] == [{"name": "api", "ready": 1, "desired": 3}]
+
+
+def test_degraded_wins_over_attention():
+    deployments = [dep("api", 2, 1), dep("worker", 0, 0)]
+    assert build_health("shop", [pod("api-1")], [app()], None, deployments)["status"] == "degraded"
+
+
+def test_all_deployments_ready_stays_healthy():
+    data = build_health("shop", [pod("a")], [app()], None, [dep("a", 1, 1)])
+    assert data["status"] == "healthy"
+    assert data["deployments"] == {"total": 1, "not_ready": [], "scaled_to_zero": []}
+
+
+def test_health_resource_reports_the_scaled_down_database():
+    server = create_server(
+        CONFIG,
+        kube=FakeKube(
+            pods=[pod("backend-1")],
+            deployments=[dep("backend", 1, 1), dep("mongo", 0, 0)],
+        ),
+        argocd=FakeArgoCD([app("shop")]),
+        audit=AuditLog(sink=lambda line: None),
+    )
+    data = json.loads(read(server, "gitops://health/shop").content)
+    assert data["status"] == "attention"
+    assert data["deployments"]["scaled_to_zero"] == ["mongo"]
