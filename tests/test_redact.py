@@ -76,3 +76,22 @@ def test_redact_value_scrubs_and_truncates_strings():
     assert "abc" not in result["q"]
     assert result["q"].endswith("...[truncated]")
     assert len(result["q"]) == 50 + len("...[truncated]")
+
+
+@pytest.mark.parametrize(
+    "hostile",
+    [
+        "x" * 100_000,
+        "a" * 100_000 + "://",
+        "password" * 12_500,
+        "-----BEGIN PRIVATE KEY-----" * 5_000,
+        "a=" * 50_000,
+        ("word-" * 40 + " ") * 500,
+    ],
+)
+def test_redaction_stays_fast_on_hostile_input(hostile):
+    import time
+
+    started = time.perf_counter()
+    redact_text(hostile)
+    assert time.perf_counter() - started < 5.0
